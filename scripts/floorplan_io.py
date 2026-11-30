@@ -70,7 +70,7 @@ __all__ = [
 
 Point2 = tuple[float, float]
 
-# Catmull-Rom / buffer parameters (src/utils/curve.ts, WallBufferService).
+# Catmull-Rom / buffer parameters (editor curve utils, wall buffer service).
 DEFAULT_SEGMENTS = 16          # samples per control edge
 DEFAULT_TENSION = 0.95
 MAX_TENSION = 1.5
@@ -89,14 +89,14 @@ EXTERIOR_WALL_TYPES = frozenset({"exterior", "curtain_wall", "brick_wall", "rail
 PASSABLE_OPENING_TYPES = frozenset({"door", "door_double", "sliding", "revolving", "opening"})
 OPENING_TYPES = PASSABLE_OPENING_TYPES | {"window"}
 
-# src/utils/roomPresets.ts — the colour IS the room class.
+# Editor room presets — the colour IS the room class.
 ROOM_PRESETS: dict[str, str] = {
     "#D6FC9C": "户外", "#F2DD72": "窗户", "#8DCBEB": "卧室", "#E085F2": "客厅",
     "#F2793D": "门", "#8585CC": "功能房", "#46A770": "厨房", "#D9414E": "走廊",
     "#3D58B3": "卫生间",
 }
 
-# src/services/exporters/ifcParams.ts — heights are EXPORT-TIME assumptions.
+# Editor IFC export params — heights are EXPORT-TIME assumptions.
 DEFAULT_IFC_PARAMS: dict[str, float] = {
     "wall_height": 3000.0, "railing_height": 1100.0, "door_height": 2100.0,
     "window_sill": 900.0, "window_height": 1500.0,
@@ -159,7 +159,7 @@ def polygon_from_ring(ring: Iterable[Sequence[float]]) -> Polygon:
 
 def catmull_rom(points: Sequence[Sequence[float]], tension: float = DEFAULT_TENSION,
                 segments: int = DEFAULT_SEGMENTS, closed: bool = False) -> list[Point2]:
-    """Centripetal Catmull-Rom (α = 0.5), port of src/utils/curve.ts.
+    """Centripetal Catmull-Rom (α = 0.5), port of the editor's curve utility.
 
     Non-final edges emit `segments - 1` samples, the final edge `segments + 1`
     (closed chains differ: see the caller), so the per-wall spans line up.

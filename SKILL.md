@@ -5,7 +5,7 @@ description: >
   https://konva.archialgo.com/ — parametric plan data that stores nodes, walls,
   openings, rooms and an image transform instead of geometry. Rebuilds scale,
   wall bodies (mitre joins, cross-type trimming, opening cuts), room faces and
-  adjacency exactly as the TypeScript source does, then answers area, adjacency,
+  adjacency exactly as the editor does, then answers area, adjacency,
   bubble-diagram, evacuation, SVG / PNG / GeoJSON / GLB questions. Use when a
   task involves floorplan-*.json, floorplan-konva or konva.archialgo.com exports,
   户型图 / 平面图 JSON, 房间面积, 墙身面积, 墙中线面积, 房间邻接, 共墙, 泡泡图,
@@ -88,7 +88,7 @@ def read(path):
 ```
 
 这段**刻意**省略了三件会让数字偏离编辑器的事：曲线墙采样、墙身缓冲、洞口退洞。
-补齐它们就是 `scripts/floorplan_io.py`（按源码模块分段，函数名一一对应）。
+补齐它们就是 `scripts/floorplan_io.py`（按编辑器模块分段，函数名一一对应）。
 每一步对应的 shapely 图元汇总在 `floorplan_report.PIPELINE`，交互式 CLI 会直接打印。
 
 ## 十条硬性约定
@@ -119,7 +119,7 @@ def read(path):
 局部 mm → 画布 px → `frame.pt`，不要在 mm 代数里直接旋（会把旋转的非正方形
 footprint 画成镜像）；轴网基向量 `aligned_axes` 已改为与 `uv_from_px` 同一口径。
 
-房间面提取用 `unary_union(采样段) → polygonize` 即可，与源码的半边（DCEL）遍历等价。
+房间面提取用 `unary_union(采样段) → polygonize` 即可，与编辑器的半边（DCEL）遍历等价。
 
 ## 体检（读入后第一件事）
 
@@ -155,7 +155,7 @@ footprint 画成镜像）；轴网基向量 `aligned_axes` 已改为与 `uv_from
 2. **回归**：`FLOORPLAN_SAMPLE=<path> uv run pytest -q tests/test_reference_parity.py`（缺省用
    `assets/reference-floorplan.json`），期望 `scale=25.731177959342716`、外墙
    14.914740 / 10.970546 m²、8 个面、13 对相邻面。
-   这些数字直接取自 TypeScript 源码的输出。
+   这些数字直接取自编辑器实现的输出。
 3. **3D**：`plan.wall_slabs(type)` 的 z 分界应等于洞口高度值（0/900/2100/2400/3000），
    最顶一层等于未退洞的实心带面积；按 recipe §13 拉伸后每个 mesh 应 `is_watertight`。
 4. **门开向**：`op.leaf_tip()` 落在门所服务的房间里；分隔私密房间与公共空间的门
@@ -253,5 +253,5 @@ scripts/floorplan_verticals.py 竖向构件：六种 kind 逐 kind 图元、落�
 scripts/floorplan_inspect.py 交互式 CLI（选文件 → 选动作 → 打印用到的图元）
 assets/sample-floorplan.json 合成样例（2 房间 / 7 墙 / 3 洞口）
 assets/reference-floorplan.json 真实导出（回归对账用的样本）
-tests/                      69 个用例（含与 TS 源码的回归对账）
+tests/                      69 个用例（含与编辑器实现的回归对账）
 ```

@@ -1,10 +1,8 @@
-"""Parity regression against the reference TypeScript implementation.
+"""Parity regression against the reference editor implementation.
 
-The expected numbers were produced by importing the EDITOR's own modules
-(`buildPresentationWallRingsByType`, `extractRooms`, `roomAdjacency`,
-`openingToWorldCoords`, `extractScale`) in floorplan-konva and dumping the
-results for the sample file — i.e. they are the source's truth, not a
-re-derivation of this port. Any drift in the Python reader shows up here.
+The expected numbers were produced by the editor's own implementation for
+this sample file — they are the editor's truth, not a re-derivation of this
+port. Any drift in the Python reader shows up here.
 
 Point FLOORPLAN_SAMPLE at any exported plan to re-run it; the default is the
 real export shipped as `assets/reference-floorplan.json` (the synthetic sample

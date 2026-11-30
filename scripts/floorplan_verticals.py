@@ -1,7 +1,8 @@
 """Per-kind drawing + placement for vertical-circulation entities.
 
 Python port of the editor's `VerticalGeometryService` + `StairCalculator`
-(floorplan-konva), kept line-for-line against the TypeScript source: all six
+(floorplan-konva), kept line-for-line against the editor's TypeScript
+implementation: all six
 kinds (`stair_straight`, `stair_u`, `elevator`, `escalator`, `steps`, `ramp`)
 generate LOCAL primitives in model-space mm (origin at the bbox centre), and
 `place_vertical` maps them into the plan's mm frame.

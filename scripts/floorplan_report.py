@@ -47,7 +47,7 @@ PIPELINE: dict[str, tuple[str, str, str]] = {
                 "条带由中线沿局部法向偏移 thickness/2 + ε 得到，再整体挖掉"),
     "face": ("房间面",
              "unary_union(线段) → polygonize(...)",
-             "先节点化打断，再遍历平面图的环取有界面（与源码 DCEL 等价）"),
+             "先节点化打断，再遍历平面图的环取有界面（与编辑器的 DCEL 遍历等价）"),
     "area": ("面积",
              "polygon.area",
              "GEOS 用鞋带公式算有向面积；m² = mm² / 1e6"),

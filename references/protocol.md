@@ -1,11 +1,11 @@
 # FloorPlan JSON 数据协议
 
-本文件是 `floorplan-konva` 导出 JSON 的完整字段说明书。权威来源是仓库里的
-`src/types/*.ts` 与 `src/models/FloorPlan.ts`；本文件只做整理，任何冲突以代码为准。
+本文件是 `floorplan-konva` 导出 JSON 的完整字段说明书，也是本技能的权威口径；
+与实际导出数据冲突时，以导出数据为准。
 
 ## 1. 顶层结构
 
-`ExportService.exportToJSON()`（`src/services/ExportService.ts`）输出：
+`ExportService.exportToJSON()` 输出：
 
 ```json
 {
@@ -102,7 +102,7 @@ y 向下帧与 y 向上帧里法向符号相反，所以"往哪边"的符号（�
 ```
 
 - `type`: `exterior` | `interior` | `curtain_wall` | `railing` | `brick_wall` | `level_change`。
-  - 默认厚度（`useCanvasStore`）：外墙 300、内墙 200、幕墙 100、栏杆 80、砖墙 240。
+  - 默认厚度（编辑器默认值）：外墙 300、内墙 200、幕墙 100、栏杆 80、砖墙 240。
   - `level_change`（高差）**只有标注意义**，没有实体墙身。
   - `railing`（栏杆）画成细线 + 投影线，`railingSide`（±1）决定投影偏移方向。
     体量口径（IFC）仍是对称带环（`wall_solid("railing")`，与
@@ -149,7 +149,7 @@ y 向下帧与 y 向上帧里法向符号相反，所以"往哪边"的符号（�
 
 - `wallIds` 里可能出现已删除的墙 id（真实数据里确实有），这时要么按“容差匹配”
   找最接近的面，要么丢弃该房间。
-- `color` 不只是颜色：它同时是语义类别，按 `src/utils/roomPresets.ts` 的调色板映射：
+- `color` 不只是颜色：它同时是语义类别，按编辑器内置调色板映射：
 
   | color | label | 含义 |
   |---|---|---|
@@ -181,7 +181,7 @@ y 向下帧与 y 向上帧里法向符号相反，所以"往哪边"的符号（�
 
 ### 3.6 verticals（竖向构件）
 
-`kind` 决定参数集，几何在运行时由 `VerticalGeometryService` 生成（本仓库不存盘）：
+`kind` 决定参数集，几何在编辑器运行时由 `VerticalGeometryService` 生成（导出不存盘）：
 
 | kind | 参数 | 包围盒（mm） |
 |---|---|---|

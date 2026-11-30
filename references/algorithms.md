@@ -1,13 +1,13 @@
-# 几何算法：从 floorplan-konva 源码到 Python
+# 几何算法：编辑器实现口径的 Python 复刻
 
-数据协议只给参数，几何全在源码里算。要得到与编辑器一致的结果，必须复刻下列
-算法；每一条都对应一个 TypeScript 源文件与函数，后面给出可直接照抄的公式。
+数据协议只给参数，几何全在编辑器实现里算。要得到与编辑器一致的结果，必须复刻下列
+算法；每一条都标注对应的编辑器函数，后面给出可直接照抄的公式。
 参考实现见 `scripts/floorplan_io.py`（函数名一一对应）；它只做 §1–§8，摘要与出图在
 `scripts/floorplan_report.py`，可选实体（柱/家具/文字/轴网/竖向构件）见 recipes.md §10–§12。
 
 ## 0. 依赖
 
-| 用途 | 库 | 对应源码里的 |
+| 用途 | 库 | 对应编辑器里的 |
 |---|---|---|
 | 2D 缓冲区、布尔运算、面提取 | `shapely>=2.0`（GEOS） | `jsts`（JTS 移植） |
 | 三角化拉伸（可选，recipe §13） | `trimesh` + `mapbox-earcut` | `ifcWriter` 的 `IfcExtrudedAreaSolid` |
@@ -197,7 +197,7 @@ wall_ids = [w for w in walls if face.boundary.intersection(w.centerline).length 
 房间（IfcSpace 等价物）按墙中线多边形拉伸到墙高；柱按其轮廓、家具/竖向构件按
 包围盒。
 
-## 9. 与源码逐项对齐的实测记录
+## 9. 与编辑器实现逐项对齐的实测记录
 
 样本：`assets/reference-floorplan.json`（真实导出，11 房间、49 墙、13 洞口；回归用例的缺省样本即它）。
 

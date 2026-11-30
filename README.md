@@ -2,8 +2,8 @@
 
 `floorplan-konva` 导出的平面图是**参数化**数据：JSON 里存节点、墙、门窗参数、房间边界
 id，**不存几何**。本仓库把这堆参数还原成几何与图结构——比例尺、墙身（斜接拐角、跨类型
-修整、门窗退洞）、房间面、房间邻接、按洞口高度分段的 3D 截面——口径与编辑器（TypeScript
-源码）逐位对齐，并用真实导出的回归数字锁住。
+修整、门窗退洞）、房间面、房间邻接、按洞口高度分段的 3D 截面——口径与编辑器实现逐位
+对齐，并用真实导出的回归数字锁住。
 
 JSON 由在线平台产生：**<https://konva.archialgo.com/>**（画平面图 + AI 识别 + 出图）。
 
@@ -88,7 +88,7 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
 | `assets/sample-floorplan.json` | 合成样例（2 房间 / 7 墙 / 3 洞口） |
 | `assets/reference-floorplan.json` | 真实导出（回归对账用的默认样本） |
 | `assets/stairwell-only.json` | 真实导出：仅楼梯间四墙 + 一部直跑梯（竖向用例样本） |
-| `tests/` | 69 个用例：核心算法、配方、CLI、SVG/PNG、竖向绘制、手性口径、与 TS 源码的回归对账 |
+| `tests/` | 69 个用例：核心算法、配方、CLI、SVG/PNG、竖向绘制、手性口径、与编辑器实现的回归对账 |
 
 ## 怎么确认自己的实现是对的
 
@@ -99,7 +99,7 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
 2. **回归**：`uv run pytest -q tests/test_reference_parity.py`（缺省样本
    `assets/reference-floorplan.json`，可用环境变量 `FLOORPLAN_SAMPLE` 换文件），期望
    `scale=25.731177959342716`、外墙 14.914740 / 10.970546 m²、8 个面、13 对相邻面。
-   这些数字直接取自 TypeScript 源码的输出，不是本实现的再推导。
+   这些数字直接取自编辑器实现的输出，不是本实现的再推导。
 3. **3D**：`plan.wall_slabs(type)` 的 z 分界等于洞口高度值（0/900/2100/2400/3000），
    最顶一层等于未退洞的实心带面积；按 recipe §13 拉伸后每个 mesh 应 `is_watertight`。
 4. **门开向**：画门时 `op.leaf_tip()` 必须落在门所服务的房间里——分隔私密房间与公共空间的

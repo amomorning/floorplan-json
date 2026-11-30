@@ -270,7 +270,7 @@ def text_anchor(plan, rec):
 ## 11. 竖向构件绘制（`VerticalGeometryService` + `StairCalculator`）
 
 六种 kind（`stair_straight / stair_u / elevator / escalator / steps / ramp`）的
-逐 kind 图元已移植进 `scripts/floorplan_verticals.py`（与 TS 源码逐行对齐）：
+逐 kind 图元已移植进 `scripts/floorplan_verticals.py`（与编辑器实现逐行对齐）：
 踏步推导（目标踢面 165、最小踏面 260、最小平台 1200，踏步数 `round(层高/165)`
 夹下限、U 形梯取偶，踏面填满梯井长再被 260 夹住）、折断线（55% 跑步处，首层单线、
 标准层双线）、电梯轿厢/对重（gap 100、对重 `min(200, 深度10%)`）、扶梯 30° 推导、
