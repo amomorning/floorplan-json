@@ -199,7 +199,7 @@ wall_ids = [w for w in walls if face.boundary.intersection(w.centerline).length 
 
 ## 9. 与源码逐项对齐的实测记录
 
-样本：`D:/Amo/Desktop/floorplan-dsh/data/floorplan-1795589871235.json`（11 房间、49 墙、13 洞口）。
+样本：`assets/reference-floorplan.json`（真实导出，11 房间、49 墙、13 洞口；回归用例的缺省样本即它）。
 
 | 量 | 编辑器（TS） | 本实现（Python） |
 |---|---|---|
