@@ -9,6 +9,37 @@ JSON 由在线平台产生：**<https://konva.archialgo.com/>**（画平面图 +
 
 技能正文见 [SKILL.md](SKILL.md)；字段说明书见 [references/protocol.md](references/protocol.md)。
 
+## 术语速览：读懂导出 JSON
+
+顶层是九张**实体表**（dict，键是 id；空表是 `{}`，不是数组，不是 null）。实体之间只存
+**引用**（节点 / 墙的 id），几何全部在编辑器运行时推导——这正是本技能要还原的东西。主线：
+
+```text
+节点 → 墙（同类型首尾相连成链）→ 链缓冲成墙身 → 围合出面 → 房间按 wallIds 认领面
+                                        └─ 洞口挂在单面墙上（或跨墙 spanWallIds）
+竖向构件 / 柱 / 家具 / 文字 / 轴网 —— 独立参数表，不参与上面的图
+```
+
+| 术语 | 是什么 | 要点 |
+|---|---|---|
+| 节点 `nodes` | 墙的端点 | 位置存**底图像素**坐标，不是毫米 |
+| 墙 `walls` | `startNodeId → endNodeId` + `thickness` + `type` | 类型分轻重：`exterior > brick_wall > curtain_wall > interior`（相接时轻墙被重墙修整）；另有 `railing`（栏杆，单侧细线）、`level_change`（高差，无实体） |
+| 洞口 `openings` | 门 / 窗 / 门洞，挂在一面墙上（或跨多墙 `spanWallIds`） | `position` 是沿墙的**弧长比例**（0–1），`width` 是毫米；六种 type，窗不可通行 |
+| 房间 `rooms` | `wallIds` 引用一组墙 + 名称 / 颜色 | **颜色即语义类别**（卧室 / 厨房 / 走廊…）；`label` 可能是乱码，颜色是后备语义 |
+| 面 face | 墙链围合出的封闭多边形（读入器推导） | 房间靠 `wallIds` 精确匹配到面，过期则 Jaccard ≥ 0.5 模糊匹配 |
+| 竖向构件 `verticals` | 六种 `kind`：直跑梯 / 双跑梯 / 电梯 / 扶梯 / 台阶 / 坡道 | 只存参数（梯井宽长、层高、`direction`），踏步图元运行时推导 |
+| 柱 / 家具 / 文字 / 轴网 | 参数化实体 | 自足字段，读 `plan.raw` 配 recipes §10–§12 即可 |
+
+两套坐标口径，贯穿全部约定：
+
+| 口径 | 定义 | 谁在用 |
+|---|---|---|
+| **画布帧** | 底图像素，原点左上，**y 向下** | JSON 里所有 `x/y`；`rotation`（度，屏幕顺时针）；±1 侧标 `direction` / `railingSide` |
+| **mm 帧** | 乘 `imageTransform` 比例尺并翻成 **y 向上** | 本技能输出的全部几何（可与 DXF / IFC 直接对比） |
+
+翻帧会**镜像手性**：所有“往哪边”的侧标在 mm 帧里要取反——这是本数据最大的坑，
+读入器已处理，自己写几何时要记住（详见“已知的坑”与 SKILL.md 第 10 条）。
+
 ## 数据从哪来
 
 在 <https://konva.archialgo.com/> 上：
@@ -19,7 +50,7 @@ JSON 由在线平台产生：**<https://konva.archialgo.com/>**（画平面图 +
 3. 沿底图绘出，或让 AI 识别出节点 / 墙 / 门窗 / 房间。
 4. 导出 JSON（`ExportService.exportToJSON()`）：文件名形如
    `floorplan-1795589871235.json`，`version: "1.0.0"`，顶层九张实体表
-   （空表是 `{}`，不是 `null`，不是数组）。
+   （结构见上方“术语速览”）。
 
 本技能**只读**这个文件：不回写、不连平台、不联网。
 
