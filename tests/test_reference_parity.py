@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 
 import pytest
+from shapely.geometry import Point
 
 from floorplan_io import load_floorplan
 
@@ -66,6 +67,57 @@ def test_data_quality_findings_are_stable(plan):
     assert {"zero_length_wall", "coincident_nodes", "room_dangling_wall_ids",
             "room_face_unmatched", "room_face_shared"} <= codes
     assert not [i for i in plan.issues if i.level == "error"]
+
+
+PRIVATE_ROOMS = ("卧室", "卫生间", "浴室", "儿童房", "书房")
+
+
+def _labels_by_face(plan):
+    """face id -> room labels that resolve to it."""
+    out: dict[str, list[str]] = {}
+    for room in plan.rooms.values():
+        if room.face is not None:
+            out.setdefault(room.face.id, []).append(room.label_text or "")
+    return out
+
+
+def _labels_at(plan, labels, point):
+    return [label for face in plan.faces
+            if face.polygon.contains(Point(*point))
+            for label in labels.get(face.id, [])]
+
+
+def test_door_swings_open_into_the_room_they_serve(plan):
+    """`direction` must be mirrored in the y-up frame (see
+    `OpeningGeom.swing_normal`): it is a canvas-frame side flag, so applying it
+    to `wall_normal` as is puts every leaf on the wrong side of its wall.
+
+    The check is architectural rather than a hard-coded coordinate: whenever a
+    door separates a private room from a public one, the leaf lands in the
+    private one. Unmirrored, this export had 7 of 9 doors on the wrong side —
+    every bedroom / WC / bathroom door opened into the corridor.
+    """
+    labels = _labels_by_face(plan)
+    judged = 0
+    for op in plan.openings.values():
+        tip = op.leaf_tip()
+        if op.type not in ("door", "door_double") or tip is None:
+            continue
+        hinge, _ = op.hinge_and_jamb()
+        ux, uy = op.swing_normal
+        width = op.effective_width_mm or op.width_mm
+        mirrored = (hinge[0] - ux * width, hinge[1] - uy * width)
+
+        here = _labels_at(plan, labels, tip)
+        there = _labels_at(plan, labels, mirrored)
+        private_here = any(label in PRIVATE_ROOMS for label in here)
+        private_there = any(label in PRIVATE_ROOMS for label in there)
+        if private_here == private_there:
+            continue                       # both private or both public: no rule
+        assert private_here, (op.id, f"leaf opens into {here}, expected {there}")
+        judged += 1
+
+    assert judged >= 5, "the reference sample stopped exercising the door-swing rule"
 
 
 def test_3d_slabs_are_stable(plan):

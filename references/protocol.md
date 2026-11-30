@@ -71,6 +71,13 @@ y_mm = (imageHeight − y_px) * s        // 翻成 y 向上
 这样得到的就是施工图坐标：单位 mm、y 向上、可直接与 DXF/IFC 结果比对。
 需要与底图逐像素对齐时（例如生成掩膜）改用 `y_mm = y_px * s`，保持一致即可。
 
+**翻 y 会翻手性**：所有 ±1 侧标——`openings[].direction`、`walls[].railingSide`、
+`verticals[].direction`——都是在画布帧（y 向下）里定义的。同一面墙的同一侧，在
+y 向下帧与 y 向上帧里法向符号相反，所以"往哪边"的符号（门扇、栏杆投影、梯段方向）
+在 y 向上坐标里必须镜像后再用；直接照搬符号会画成镜像结果。读入器把这条规则收进了
+`OpeningGeom.swing_normal` / `leaf_tip()`（按 `frame.y_up` 自动处理），见 §3.3 与
+`algorithms.md` §6。用 `load_floorplan(..., y_up=False)` 保留画布帧时不需要镜像。
+
 ## 3. 实体字段
 
 ### 3.1 nodes
@@ -120,7 +127,10 @@ y_mm = (imageHeight − y_px) * s        // 翻成 y 向上
 - `spanWallIds`（跨节点洞口）：从锚墙开始的**有序连续**墙链，`spanWallIds[0] === wallId`。
   缺省或单元素等价于普通单墙洞口。约束：同类型、同厚度、逐段共享节点。
 - `direction`（±1）只控制门窗符号往墙的哪一侧开；`hingeSide`（`start`/`end`，仅门）
-  选择铰链在哪一端。
+  选择铰链在哪一端。`direction` 是**画布帧口径**：y 向下帧里的符号侧标，翻成 y 向上坐标后
+  要取反（§2 的手性说明）。直接用 `direction × wall_normal` 会得到镜像结果——实测一份真实
+  导出里 9 扇门有 7 扇开到墙的另一侧。读入器给的是 `op.swing_normal`（已镜像）和
+  `op.leaf_tip()`（门扇端点）；`hingeSide` 与帧无关，只在两端之间选一个。
 - `window` 不可通行；其余五种算可通行（`RoomService.PASSABLE_OPENING_TYPES`）。
 - 识别产生的数据 `width` 往往不是整数（例如 1084.46），是实测跨度，不必取整。
 

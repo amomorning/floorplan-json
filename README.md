@@ -42,7 +42,7 @@ uv sync --extra glb                                      # 出 GLB 时才要 tri
 ## 用法
 
 ```bash
-uv run pytest -q                                        # 40 个用例
+uv run pytest -q                                        # 43 个用例
 uv run python scripts/floorplan_inspect.py              # 交互：列 ./data/*.json → 选动作
 uv run python scripts/floorplan_inspect.py plan.json    # 脚本用法：只打印摘要
 ```
@@ -76,16 +76,16 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
 
 | 路径 | 内容 |
 |---|---|
-| `SKILL.md` | 技能正文：四步读法、九条硬性约定、体检、验证、常见追问 |
+| `SKILL.md` | 技能正文：四步读法、十条硬性约定、体检、验证、常见追问 |
 | `references/protocol.md` | 数据协议：字段 / 单位 / 语义 / 异常 |
 | `references/algorithms.md` | 算法复刻：公式 + 参数 + 实测对账 |
 | `references/recipes.md` | 分析配方：面积、邻接、泡泡图、工程量、掩膜、疏散、3D |
-| `scripts/floorplan_io.py` | 读入器：九条约定 + 体检（1374 行，只依赖 shapely） |
+| `scripts/floorplan_io.py` | 读入器：十条约定 + 体检（只依赖 shapely） |
 | `scripts/floorplan_report.py` | 摘要 + SVG/PNG/GeoJSON/GLB + `PIPELINE` 图元对照表 |
 | `scripts/floorplan_inspect.py` | 交互式 CLI：选文件 → 选动作 → 打印用到的图元 |
 | `assets/sample-floorplan.json` | 合成样例（2 房间 / 7 墙 / 3 洞口） |
 | `assets/reference-floorplan.json` | 真实导出（回归对账用的默认样本） |
-| `tests/` | 40 个用例：核心算法、配方、CLI、SVG/PNG、与 TS 源码的回归对账 |
+| `tests/` | 43 个用例：核心算法、配方、CLI、SVG/PNG、与 TS 源码的回归对账 |
 
 ## 怎么确认自己的实现是对的
 
@@ -99,6 +99,10 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
    这些数字直接取自 TypeScript 源码的输出，不是本实现的再推导。
 3. **3D**：`plan.wall_slabs(type)` 的 z 分界等于洞口高度值（0/900/2100/2400/3000），
    最顶一层等于未退洞的实心带面积；按 recipe §13 拉伸后每个 mesh 应 `is_watertight`。
+4. **门开向**：画门时 `op.leaf_tip()` 必须落在门所服务的房间里——分隔私密房间与公共空间的
+   门（卧室/卫生间/浴室 ↔ 走廊/客厅），扇叶在私密房间一侧。`direction` 是画布帧侧标，
+   y 向上帧里不镜像就会整体开到墙的另一侧。回归用例：
+   `tests/test_reference_parity.py::test_door_swings_open_into_the_room_they_serve`。
 
 ## 已知的坑（详情见 SKILL.md）
 
@@ -109,5 +113,8 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
 - 洞口可能越过墙端：几何已夹到墙长，`opening.effective_width_mm` 是实际可用宽度，
   `clamped` 标记两者不一致。
 - `connectedWallIds` 会过期，节点度数永远从 `walls[]` 反推。
+- `openings[].direction`（以及 `walls[].railingSide`、`verticals[].direction` 这类 ±1 侧标）
+  是**画布帧（y 向下）**口径：翻成 y 向上后同一侧的法向符号相反，画门扇要镜像
+  （用 `op.swing_normal` / `op.leaf_tip()`，别直接乘 `wall_normal`），否则每扇门都开到墙的另一侧。
 - 房间名可能是 U+FFFD（上游丢字节，不可逆）或 GBK-as-cp1252 乱码；`room.label_text`
   会自动复原后者、前者退回 color → 预设语义。

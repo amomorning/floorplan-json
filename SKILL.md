@@ -9,7 +9,7 @@ description: >
   bubble-diagram, evacuation, SVG / PNG / GeoJSON / GLB questions. Use when a
   task involves floorplan-*.json, floorplan-konva or konva.archialgo.com exports,
   户型图 / 平面图 JSON, 房间面积, 墙身面积, 墙中线面积, 房间邻接, 共墙, 泡泡图,
-  门窗表, 开窗率, 疏散距离, 3D 平面图导出.
+  门窗表, 门开向 / 门扇画反了, 开窗率, 疏散距离, 3D 平面图导出.
 ---
 
 # FloorPlan JSON 读取与分析
@@ -35,7 +35,7 @@ JSON（`ExportService.exportToJSON()`，文件名 `floorplan-<timestamp>.json`�
 4. **房间 → 面**：`set(room.wallIds) == set(face.wallIds)` 精确匹配，过期则
    Jaccard ≥ 0.5 容差匹配，再不行丢弃并记 issue。
 
-墙身实体（斜接拐角、跨类型修整、门窗退洞）是第二层，九条约定见下。
+墙身实体（斜接拐角、跨类型修整、门窗退洞）是第二层，十条约定见下。
 
 **其余实体不需要读入器**：柱、家具、文字、轴网、竖向构件的字段是自足参数，
 `references/recipes.md` §10–§13 每项 10–30 行；3D 由 `plan.wall_slabs()` 拉伸。
@@ -88,12 +88,13 @@ def read(path):
 ```
 
 这段**刻意**省略了三件会让数字偏离编辑器的事：曲线墙采样、墙身缓冲、洞口退洞。
-补齐它们就是 `scripts/floorplan_io.py`（1374 行，按源码模块分段，函数名一一对应）。
+补齐它们就是 `scripts/floorplan_io.py`（按源码模块分段，函数名一一对应）。
 每一步对应的 shapely 图元汇总在 `floorplan_report.PIPELINE`，交互式 CLI 会直接打印。
 
-## 九条硬性约定
+## 十条硬性约定
 
-以下九条是与编辑器结果一致的充分条件，任何一条漏掉都会出现"看起来对、数字不对"：
+以下十条是与编辑器结果一致的充分条件，任何一条漏掉都会出现"看起来对、结果不对"：
+第 1–9 条漏掉是**数字**不对，第 10 条漏掉是**方向**不对（数字全对，图上是镜像的）。
 
 | # | 约定 | 漏掉的后果 |
 |---|---|---|
@@ -106,6 +107,13 @@ def read(path):
 | 7 | 修整顺序 外墙 > 砖墙 > 幕墙 > 内墙，参照系是**未退洞口**的实心带 | 轻墙穿过重墙门洞；不同墙体重复计量体积 |
 | 8 | 洞口 `position` 是**弧长比例**、`width` 沿弧长、切割带沿**局部法向** | 门窗位置漂移，曲线墙上洞口切不穿 |
 | 9 | 3D 按洞口高度分段拉伸（每段只减该段贯通的洞口） | 门窗洞贯通整层墙高，体积偏小 |
+| 10 | `direction` 是**画布帧（y 向下）**的侧标，y 向上 mm 帧里要取反；画门用 `op.swing_normal` / `op.leaf_tip()`，别拿 `direction` 直接乘 `wall_normal` | 门扇开到墙的另一侧：卧室/卫生间门朝走廊开、入户门朝外开 |
+
+第 10 条的成因：编辑器算符号法向（`symbolNormals`）用的是 y 向下的像素几何，读入器的
+`wall_normal` 是同一公式算在 y 向上的 mm 几何上，两者差一次镜像。翻转坐标系改的是**手性**，
+所以凡是 ±1 侧标（另有 `walls[].railingSide`、`verticals[].direction`）都要按同一规则检查，
+不要假设符号能跨帧照搬。用 `load_floorplan(..., y_up=False)` 保留画布帧时不用翻，`swing_normal`
+已按 `frame.y_up` 自动处理。
 
 房间面提取用 `unary_union(采样段) → polygonize` 即可，与源码的半边（DCEL）遍历等价。
 
@@ -136,7 +144,7 @@ def read(path):
 
 ## 验证新实现是否正确
 
-三条互不依赖的检查，全过才算对齐：
+四条互不依赖的检查，全过才算对齐：
 
 1. **自洽**：`wall_solid(type, cut_openings=False).area` ≥ `wall_solid(type).area`；
    `band − solid` 应约等于门窗洞口的截面积之和。
@@ -146,6 +154,9 @@ def read(path):
    这些数字直接取自 TypeScript 源码的输出。
 3. **3D**：`plan.wall_slabs(type)` 的 z 分界应等于洞口高度值（0/900/2100/2400/3000），
    最顶一层等于未退洞的实心带面积；按 recipe §13 拉伸后每个 mesh 应 `is_watertight`。
+4. **门开向**：`op.leaf_tip()` 落在门所服务的房间里；分隔私密房间与公共空间的门
+   （卧室/卫生间/浴室 ↔ 走廊/客厅）扇叶在私密一侧。这是唯一一条"数字全对、只有方向错"
+   的检查，回归用例 `tests/test_reference_parity.py::test_door_swings_open_into_the_room_they_serve`。
 
 ## 直接可用的实现
 
@@ -167,6 +178,10 @@ plan.wall_solid("exterior")                  # 真实墙身截面（mm²，已�
 plan.rooms["<id>"].area_m2                   # 墙中线围合面积
 plan.rooms["<id>"].net_area_m2               # 扣墙厚
 plan.room_adjacency()                        # 房间对 + 共享墙 + 可通行门
+op = plan.openings["<id>"]
+op.hinge_and_jamb()                          # 门：铰链端 / 门框端（hingeSide 口径）
+op.swing_normal                              # 门扇指向的单位向量（已处理画布↔mm 手性）
+op.leaf_tip()                                # 门扇端点：hinge→leaf_tip 画扇，再连到 jamb 画弧
 plan.degrees()                               # 节点度；components() / isolated_nodes() 同类
 plan.to_grid(geom)                            # 把 mm 几何旋到标定网格（仅展示用）
 plan.wall_slabs("exterior")                  # 按洞口高度分段的 3D 截面
@@ -191,7 +206,7 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
 产物写到 `out/<文件名>/`。
 
 技能自带一个合成样例 `assets/sample-floorplan.json`（2 房间 / 7 墙 / 3 洞口）；
-`tests/` 里 40 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG 与 TS 对账。
+`tests/` 里 43 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG 与 TS 对账。
 
 ## 常见追问怎么回
 
@@ -207,19 +222,23 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
 - "柱/家具/轴网/楼梯呢" → 没进读入器：字段是自足参数，recipe §10–§12 十行以内。
 - "功能关系/泡泡图" → recipe §2.1：气泡=房间面，边=共墙，实线=有门；数据用
   `face_adjacency()` 或 `summarize()["adjacency"]`（面-面，不会把同面房间交叉相乘）。
+- "门开向 / 门扇怎么画 / 图上门的开向反了" → `op.hinge_and_jamb()`、`op.swing_normal`、
+  `op.leaf_tip()`（第 10 条）；典型症状是内门朝走廊开，别改数据、别改 `wall_normal`，
+  只是 y 向上帧里 `direction` 没镜像。`tests/test_reference_parity.py::
+  test_door_swings_open_into_the_room_they_serve` 就是这个 bug 的回归。
 
 ## 文件
 
 ```
-SKILL.md                    技能正文（协议要点、九条约定、体检、验证）
+SKILL.md                    技能正文（协议要点、十条约定、体检、验证）
 README.md                   仓库说明：数据从哪来、怎么装、怎么跑
 references/protocol.md      数据协议（字段/单位/语义/异常）
 references/algorithms.md    算法复刻（公式 + 参数 + 实测对账）
 references/recipes.md       分析配方（面积/邻接/工程量/掩膜/疏散/可选实体/3D）
-scripts/floorplan_io.py     读入器：九条约定 + 体检（1374 行，只依赖 shapely）
+scripts/floorplan_io.py     读入器：十条约定 + 体检（只依赖 shapely）
 scripts/floorplan_report.py 摘要 + SVG/PNG/GeoJSON/GLB + PIPELINE 图元对照表
 scripts/floorplan_inspect.py 交互式 CLI（选文件 → 选动作 → 打印用到的图元）
 assets/sample-floorplan.json 合成样例（2 房间 / 7 墙 / 3 洞口）
 assets/reference-floorplan.json 真实导出（回归对账用的样本）
-tests/                      40 个用例（含与 TS 源码的回归对账）
+tests/                      43 个用例（含与 TS 源码的回归对账）
 ```

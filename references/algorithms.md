@@ -122,6 +122,25 @@ n_i = normalize( -(P_{i+1} − P_{i−1}).y , (P_{i+1} − P_{i−1}).x )
 
 首尾点用自身做邻居（即弦法向）。2 点跨度 → 常量弦法向，与旧矩形切口逐位一致。
 
+**同一个 `symbolNormals` 不能整个搬到 mm 坐标用**：公式没错，但编辑器是在画布（y 向下）
+几何上求值，读入器是在 y 向上 mm 几何上求值，两者差一次镜像。切割带是对称的，镜像无所谓；
+门窗符号是**有向**的，`direction` 直接乘上 `wallNormal` 会把每一扇门画到墙的另一侧。
+读入器把这个规则收进 `OpeningGeom`：
+
+```python
+nx, ny = wall_normal                                 # 读入器给的左法向（mm, y 向上）
+flip = -1.0 if y_up else 1.0                         # y 向上帧要反过来
+sign = flip * (1.0 if direction >= 0 else -1.0)
+swing_normal = (nx * sign, ny * sign)                # 门扇指向
+leaf_tip = hinge + swing_normal * (effective_width_mm or width_mm)
+```
+
+实测：`assets/reference-floorplan.json` 里 9 扇门，不镜像时 7 扇落在墙的错误一侧——
+卧室 / 卫生间 / 浴室的门全部朝走廊开，与建筑惯例相反；镜像后每扇私密房间的门都开向自己。
+回归用例 `tests/test_reference_parity.py::test_door_swings_open_into_the_room_they_serve`
+按"私密房间一侧"判定，不依赖硬编码坐标。`hingeSide` 本身无手性问题（只是两端二选一），
+但它和 `direction` 一起决定符号，`hinge_and_jamb()` 一次给全。
+
 圆弧长度参数化（`polylinePointAtArc`）**不夹取**：编辑器允许洞口越过墙端；
 `polylineSlice` 则夹取到 `[0, 总长]`。直接照抄会得到“端点外插、切割带被夹取”的
 自相矛盾结果，所以读入器把两端都夹到 `[0, span_len]`，并把实际可用长度写进
@@ -210,3 +229,5 @@ wall_ids = [w for w in walls if face.boundary.intersection(w.centerline).length 
 7. 面提取用采样中线打断成平面图后取有界面；房间按 `wallIds` 集合匹配。
 8. 面积区分中线面积与净面积，别混用。
 9. 3D 按洞口高度分段拉伸，否则门窗洞会在整个墙高上贯通。
+10. 画门窗符号用 `op.swing_normal` / `op.leaf_tip()`：`direction` 是画布帧侧标，
+    y 向上帧里必须镜像，否则门开向整体反了（面积、长度这些数字全对，只有图是镜像的）。

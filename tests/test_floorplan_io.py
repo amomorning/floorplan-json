@@ -198,6 +198,48 @@ def test_opening_geometry_and_height_ranges():
     assert plan.walls["w5"].opening_ids == ["d1"]
 
 
+def test_door_swing_side_is_frame_independent():
+    """`direction` is a canvas-frame side flag: the leaf must land on the SAME
+    side of the wall whether the reader builds a y-up mm frame or keeps the
+    editor's y-down pixels. Applying `direction` to `wall_normal` without
+    mirroring puts it on the opposite side (the bug this pins)."""
+    up = load_floorplan(apartment())
+    down = load_floorplan(apartment(), y_up=False)
+    door_up, door_down = up.openings["d1"], down.openings["d1"]
+
+    # w5 runs straight down the image, so the left normal is +x in mm, -x in px.
+    assert door_up.wall_normal == pytest.approx((1.0, 0.0))
+    assert door_down.wall_normal == pytest.approx((-1.0, 0.0))
+    # both frames: direction=+1 names the same visual side (here -x)
+    assert door_up.swing_normal == pytest.approx((-1.0, 0.0))
+    assert door_down.swing_normal == pytest.approx((-1.0, 0.0))
+
+    tip_up = door_up.leaf_tip()
+    tip_down = door_down.leaf_tip()
+    assert tip_up[0] == pytest.approx(tip_down[0])                  # same side in x
+    assert IMG_H * S - tip_up[1] == pytest.approx(tip_down[1])      # only y differs
+
+    flipped = apartment()
+    flipped["openings"]["d1"]["direction"] = -1
+    assert load_floorplan(flipped).openings["d1"].swing_normal == pytest.approx((1.0, 0.0))
+
+
+def test_door_leaf_hangs_from_the_hinge_and_is_one_width_long():
+    data = apartment()
+    data["openings"]["d1"]["hingeSide"] = "end"
+    door = load_floorplan(data).openings["d1"]
+
+    hinge, jamb = door.hinge_and_jamb()
+    assert hinge == door.end_mm and jamb == door.start_mm
+    tip = door.leaf_tip()
+    assert math.dist(hinge, tip) == pytest.approx(door.effective_width_mm)
+    assert math.dist(tip, jamb) == pytest.approx(door.effective_width_mm * math.sqrt(2))
+    # the leaf is perpendicular to the wall: its offset dotted with the wall
+    # direction vanishes (a hinge at the wrong end would not satisfy this)
+    wall = (jamb[0] - hinge[0], jamb[1] - hinge[1])
+    assert (tip[0] - hinge[0]) * wall[0] + (tip[1] - hinge[1]) * wall[1] == pytest.approx(0.0, abs=1e-9)
+
+
 # ── spatial units: faces + rooms ───────────────────────────────────────────
 
 def test_faces_and_exact_room_matching():

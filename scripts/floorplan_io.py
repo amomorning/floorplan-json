@@ -400,6 +400,7 @@ class OpeningGeom:
     z_range_mm: tuple[float, float]
     passable: bool
     outside: bool
+    y_up: bool = True                    # frame handedness; see `swing_normal`
     effective_width_mm: float = 0.0      # width actually inside the wall span
     clamped: bool = False                # effective < declared width (overrun/lost)
     room_ids: list[str] = field(default_factory=list)
@@ -408,6 +409,51 @@ class OpeningGeom:
         if self.type == "window":
             return (params.window_sill, params.window_sill + params.window_height)
         return (0.0, params.door_height)
+
+    def hinge_and_jamb(self) -> tuple[Point2, Point2] | None:
+        """(hinge, jamb) for a door symbol: `hingeSide` names the pinned end."""
+        if self.start_mm is None or self.end_mm is None:
+            return None
+        if self.hinge_side == "end":
+            return self.end_mm, self.start_mm
+        return self.start_mm, self.end_mm
+
+    @property
+    def swing_normal(self) -> Point2:
+        """Unit vector pointing to the side `direction` names, in THIS frame.
+
+        `direction` (±1) is authored by the editor in canvas space: the same
+        handedness as `symbolNormals`, which the editor evaluates on y-DOWN
+        pixel geometry. `wall_normal` here is the same formula on y-UP mm
+        geometry, so the two disagree by a mirror and the stored sign cannot be
+        applied to `wall_normal` as is. Verified on a real export
+        (`assets/reference-floorplan.json`): applying it directly put 7 of 9
+        doors on the wrong side of their wall — every bedroom / WC / bathroom
+        door opened into the corridor instead of into its own room.
+
+        So: y_up frame (the export convention) → mirror; y_down frame
+        (`load_floorplan(..., y_up=False)`) → the sign already agrees.
+        """
+        nx, ny = self.wall_normal
+        flip = -1.0 if self.y_up else 1.0
+        sign = flip * (1.0 if self.direction >= 0 else -1.0)
+        return nx * sign, ny * sign
+
+    def leaf_tip(self, *, width_mm: float | None = None) -> Point2 | None:
+        """Open-end point of the leaf: hinge + `swing_normal` × width.
+
+        Draw `hinge → leaf_tip` as the leaf and arc it to the jamb; `width`
+        defaults to `effective_width_mm` so a clamped opening keeps a leaf that
+        matches the hole actually cut in the wall.
+        """
+        hinge_jamb = self.hinge_and_jamb()
+        if hinge_jamb is None:
+            return None
+        hinge = hinge_jamb[0]
+        width = width_mm if width_mm is not None else (
+            self.effective_width_mm or self.width_mm)
+        ux, uy = self.swing_normal
+        return hinge[0] + ux * width, hinge[1] + uy * width
 
 
 @dataclass
@@ -896,6 +942,7 @@ class FloorPlan:
                 wall_normal=normal, z_range_mm=(z0, z1),
                 passable=otype in PASSABLE_OPENING_TYPES,
                 outside=wall is not None and wall.type in EXTERIOR_WALL_TYPES,
+                y_up=self.frame.y_up,
                 effective_width_mm=effective,
                 clamped=effective < declared - 1e-6)
             if wall is not None:
