@@ -113,7 +113,11 @@ def read(path):
 `wall_normal` 是同一公式算在 y 向上的 mm 几何上，两者差一次镜像。翻转坐标系改的是**手性**，
 所以凡是 ±1 侧标（另有 `walls[].railingSide`、`verticals[].direction`）都要按同一规则检查，
 不要假设符号能跨帧照搬。用 `load_floorplan(..., y_up=False)` 保留画布帧时不用翻，`swing_normal`
-已按 `frame.y_up` 自动处理。
+已按 `frame.y_up` 自动处理。**这条规则不止管门**：`railingSide` 已实现为
+`plan.railing_band()`（单侧带，SVG/PNG 绘制采用）；柱/家具/文字/竖向的**局部帧 + 旋转**
+同理，用 `floorplan_io.local_points(plan, rec, pts)`（或 `place_vertical`）走
+局部 mm → 画布 px → `frame.pt`，不要在 mm 代数里直接旋（会把旋转的非正方形
+footprint 画成镜像）；轴网基向量 `aligned_axes` 已改为与 `uv_from_px` 同一口径。
 
 房间面提取用 `unary_union(采样段) → polygonize` 即可，与源码的半边（DCEL）遍历等价。
 
@@ -182,6 +186,8 @@ op = plan.openings["<id>"]
 op.hinge_and_jamb()                          # 门：铰链端 / 门框端（hingeSide 口径）
 op.swing_normal                              # 门扇指向的单位向量（已处理画布↔mm 手性）
 op.leaf_tip()                                # 门扇端点：hinge→leaf_tip 画扇，再连到 jamb 画弧
+plan.railing_band("<wall_id>")               # 栏杆单侧绘制带（手性已处理；solid 仍对称）
+local_points(plan, rec, pts)                 # 柱/家具/文字局部 mm 落位（走画布帧）
 plan.degrees()                               # 节点度；components() / isolated_nodes() 同类
 plan.to_grid(geom)                            # 把 mm 几何旋到标定网格（仅展示用）
 place_vertical(plan, rec)                     # 竖向构件落位图元（踏步/轿厢/箭头，帧感知）
@@ -208,7 +214,7 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
 产物写到 `out/<文件名>/`。
 
 技能自带一个合成样例 `assets/sample-floorplan.json`（2 房间 / 7 墙 / 3 洞口）；
-`tests/` 里 61 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG、竖向绘制与 TS 对账。
+`tests/` 里 69 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG、竖向绘制、手性口径与 TS 对账。
 
 ## 常见追问怎么回
 
@@ -247,5 +253,5 @@ scripts/floorplan_verticals.py 竖向构件：六种 kind 逐 kind 图元、落�
 scripts/floorplan_inspect.py 交互式 CLI（选文件 → 选动作 → 打印用到的图元）
 assets/sample-floorplan.json 合成样例（2 房间 / 7 墙 / 3 洞口）
 assets/reference-floorplan.json 真实导出（回归对账用的样本）
-tests/                      61 个用例（含与 TS 源码的回归对账）
+tests/                      69 个用例（含与 TS 源码的回归对账）
 ```

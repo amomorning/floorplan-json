@@ -42,7 +42,7 @@ uv sync --extra glb                                      # 出 GLB 时才要 tri
 ## 用法
 
 ```bash
-uv run pytest -q                                        # 61 个用例
+uv run pytest -q                                        # 69 个用例
 uv run python scripts/floorplan_inspect.py              # 交互：列 ./data/*.json → 选动作
 uv run python scripts/floorplan_inspect.py plan.json    # 脚本用法：只打印摘要
 uv run python scripts/floorplan_verticals.py a.json b.json   # 多文件竖向落位 + 同梯配对
@@ -88,7 +88,7 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
 | `assets/sample-floorplan.json` | 合成样例（2 房间 / 7 墙 / 3 洞口） |
 | `assets/reference-floorplan.json` | 真实导出（回归对账用的默认样本） |
 | `assets/stairwell-only.json` | 真实导出：仅楼梯间四墙 + 一部直跑梯（竖向用例样本） |
-| `tests/` | 61 个用例：核心算法、配方、CLI、SVG/PNG、竖向绘制、与 TS 源码的回归对账 |
+| `tests/` | 69 个用例：核心算法、配方、CLI、SVG/PNG、竖向绘制、手性口径、与 TS 源码的回归对账 |
 
 ## 怎么确认自己的实现是对的
 

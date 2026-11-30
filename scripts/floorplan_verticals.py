@@ -438,18 +438,12 @@ class PlacedVertical:
 
 
 def _canvas_mapper(plan, rec: Mapping[str, Any]):
-    """local (lx, ly) mm -> canvas px. Konva rotation: clockwise degrees on the
-    y-down canvas; the group scale (mm -> px) cancels against frame.pt's scale,
-    so only rotation survives here."""
-    th = math.radians(float(rec.get("rotation") or 0))
-    c, s = math.cos(th), math.sin(th)
-    k = 1.0 / plan.frame.scale
-    cx, cy = float(rec.get("x") or 0), float(rec.get("y") or 0)
+    """local (lx, ly) mm -> plan frame, via floorplan_io.local_points (the
+    canvas-frame route; keep one implementation of the handedness rule)."""
+    from floorplan_io import local_points
 
     def to_mm(lx: float, ly: float) -> Point2:
-        px = cx + (lx * c - ly * s) * k
-        py = cy + (lx * s + ly * c) * k
-        return plan.frame.pt(px, py)
+        return local_points(plan, rec, [(lx, ly)])[0]
 
     return to_mm
 

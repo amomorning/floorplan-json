@@ -323,10 +323,14 @@ class Frame:
         return [self.pt(p["x"], p["y"]) for p in points]
 
     def aligned_axes(self) -> tuple[Point2, Point2]:
-        """Unit vectors of the calibrated grid axes in mm space."""
+        """Unit vectors of the calibrated grid axes in mm space.
+
+        Canvas axes mirrored into the y-up frame: the canvas x-axis (cos, sin)
+        maps to (cos, -sin), matching the basis `uv_from_px` actually returns
+        (the same handedness rule as every other canvas-authored side flag)."""
         theta = math.radians(self.rotation_deg)
         cos, sin = math.cos(theta), math.sin(theta)
-        return (cos, sin), (-sin, cos)
+        return (cos, -sin), (-sin, -cos)
 
     def uv_from_px(self, x: float, y: float) -> Point2:
         """Position (px) in the calibrated grid frame, mm."""
@@ -375,6 +379,7 @@ class WallGeom:
     length_mm: float
     band: Polygon                        # per-wall band (straight: OBB)
     opening_ids: list[str] = field(default_factory=list)
+    railing_side: int = 1                # canvas-frame ±1 flag; see `railing_band`
 
     @property
     def is_straight(self) -> bool:
@@ -670,7 +675,8 @@ class FloorPlan:
                 record=dict(rec), id=wid, type=str(rec.get("type", "interior")),
                 thickness=float(rec.get("thickness", 200)), start_node=a, end_node=b,
                 curve_mode=str(rec.get("curveMode") or "straight"), chain_id=-1,
-                centerline=centerline, length_mm=0.0, band=Polygon())
+                centerline=centerline, length_mm=0.0, band=Polygon(),
+                railing_side=int(rec.get("railingSide") or 1))
 
         # Chains are built PER TYPE: the export path feeds buildWallChains()
         # one type at a time, so a junction shared with another type does not
@@ -913,6 +919,51 @@ class FloorPlan:
         """Union of every wall body (floor mask / outline)."""
         geoms = [g for g in self._typed_solids(cut_openings).values() if not g.is_empty]
         return unary_union(geoms) if geoms else Polygon()
+
+    def railing_band(self, wall_id: str) -> Polygon:
+        """One-sided band for a RAILING wall (thin-line convention).
+
+        The editor renders railings as the centreline plus a parallel offset
+        curve at full `thickness` on the `railingSide` flank (jSTS
+        OffsetCurveBuilder, positive = canvas-left); DXF explicitly notes
+        "not a buffered volume", while the IFC path buffers symmetrically —
+        which is what `wall_solid("railing")` mirrors for quantities.
+
+        `railingSide` is a canvas-frame ±1 flag: same handiness trap as the
+        door `direction`, so the sign is flipped in the y-up frame here
+        (frame-aware; `y_up=False` keeps the editor's sign).
+        """
+        wall = self.walls.get(wall_id)
+        if wall is None or wall.type != "railing" or wall.thickness <= 0:
+            return Polygon()
+        pts = self._spans.get(wall_id, [])
+        if len(pts) < 2:
+            return Polygon()
+        flip = -1.0 if self.frame.y_up else 1.0
+        sign = flip * (1.0 if wall.railing_side >= 0 else -1.0)
+        if wall.curve_mode == "curve" and len(pts) >= 3:
+            normals = symbol_normals(pts, (-1.0, 0.0))
+            far = [(p[0] + n[0] * wall.thickness * sign,
+                    p[1] + n[1] * wall.thickness * sign)
+                   for p, n in zip(pts, normals)]
+            ring = [*pts, *reversed(far)]
+            return polygon_from_ring(ring).buffer(0)
+        a, b = pts[0], pts[-1]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(dx, dy)
+        if length < 1e-9:
+            return Polygon()
+        nx, ny = -dy / length, dx / length                # left-hand normal (mm)
+        t = wall.thickness * sign
+        return polygon_from_ring([
+            (a[0], a[1]), (b[0], b[1]),
+            (b[0] + nx * t, b[1] + ny * t), (a[0] + nx * t, a[1] + ny * t)])
+
+    def railing_bands(self) -> dict[str, Polygon]:
+        """One-sided draw band per railing wall; use for RENDERING railings
+        instead of the symmetric `wall_solid("railing")` body."""
+        return {wid: self.railing_band(wid)
+                for wid, w in self.walls.items() if w.type == "railing"}
 
     def to_grid(self, geom: Any) -> Any:
         """Any emitted mm geometry rotated into the calibrated grid frame.
@@ -1419,3 +1470,28 @@ def load_floorplan(source: Any, *, y_up: bool = True) -> FloorPlan:
 def parse_floorplan(data: Mapping[str, Any], *, y_up: bool = True) -> FloorPlan:
     """Alias of load_floorplan for already-parsed dicts."""
     return FloorPlan(data, y_up=y_up)
+
+
+def local_points(plan: FloorPlan, rec: Mapping[str, Any], pts: Iterable[Point2],
+                 *, flipped: bool = False) -> list[Point2]:
+    """Place LOCAL mm points of a positioned entity (column / furniture /
+    text / vertical) into the plan frame.
+
+    The local frame is authored on the y-down canvas and `rotation` is
+    clockwise degrees on screen — the same handedness trap as the door
+    `direction` flag, so points are routed local-mm -> canvas-px ->
+    `Frame.pt` instead of being rotated in mm algebra (which mirrors every
+    rotated, non-square footprint). `flipped` mirrors the local x axis
+    first (Konva `scaleX = flipped ? -1 : 1` for furniture symbols).
+    """
+    th = math.radians(float(rec.get("rotation") or 0))
+    c, s = math.cos(th), math.sin(th)
+    k = 1.0 / plan.frame.scale
+    cx, cy = float(rec.get("x") or 0), float(rec.get("y") or 0)
+    out = []
+    for lx, ly in pts:
+        if flipped:
+            lx = -lx
+        out.append(plan.frame.pt(cx + (lx * c - ly * s) * k,
+                                 cy + (lx * s + ly * c) * k))
+    return out

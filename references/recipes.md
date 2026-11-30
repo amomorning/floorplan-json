@@ -224,7 +224,7 @@ unreachable = [rid for rid in rooms if rid not in dist]
 | 使用面积 | `sum(r.area_net_mm2 for r in plan.rooms.values())/1e6` |
 | 洞口数量 | `len(plan.openings)`（按 `type` 过滤） |
 | 轴网开间 | §12 `axis_bays_mm(plan, plan.raw["axisGrids"][gid])` |
-| 立面朝向 | `plan.frame.aligned_axes()` 给出标定后的两个单位向量 |
+| 立面朝向 | `plan.frame.aligned_axes()` 给出标定后的两个单位向量（画布轴翻 y 后的镜像口径，与 `uv_from_px` 的基一致） |
 | 问题清单 | `plan.issues`（`level` ∈ error/warning/info；`message` 是句子，`entity` 是记录 id） |
 | 节点度 / 连通分量 / 孤立节点 | `plan.degrees()` / `plan.components()` / `plan.isolated_nodes()` |
 | 洞口实际宽度 | `opening.effective_width_mm`（`clamped` 为真 = 导出宽度超出墙长） |
@@ -234,31 +234,31 @@ unreachable = [rid for rid in rooms if rid not in dist]
 ## 10. 柱 / 家具 / 文字（参数表，十行以内）
 
 这三种记录只存包围盒与变换，没有图元；`(x, y)` 是底图像素，宽高是毫米，
-`rotation` 是度、屏幕顺时针。
+`rotation` 是度、屏幕顺时针。**局部帧是画布帧口径**：直接在 mm 代数里旋转
+未镜像的局部点会把每个旋转的非正方形 footprint 画成镜像（第 10 条同一陷阱，
+只在 rotation ∈ {0°, 90°} 时碰巧正确）。用读入器的 `local_points` 走
+局部 mm → 画布 px → `frame.pt`，两种帧都天然正确；`flipped=True` 先镜像局部
+x 轴（Konva `scaleX = flipped ? -1 : 1`，包围盒不变、画符号图元时才生效）。
+文字的 `rotation` 同理：y 向上帧里渲染角度取 `-rotation`。
 
 ```python
-import math
+from floorplan_io import local_points
 from shapely.geometry import Point, Polygon
 
-def rect(cx, cy, w, h, rotation_deg):
-    """yoloGeometry.rectToCorners：旋转是度、屏幕顺时针。"""
-    t = math.radians(rotation_deg)
-    c, s = math.cos(t), math.sin(t)
-    local = [(w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2)]
-    return Polygon([(cx + x * c - y * s, cy + x * s + y * c) for x, y in local])
-
 def column_footprint(plan, rec):
-    cx, cy = plan.frame.pt(rec["x"], rec["y"])
+    cx, cy = local_points(plan, rec, [(0, 0)])[0]
     if rec.get("shape") == "circle":
         return Point(cx, cy).buffer(rec["width"] / 2, quad_segs=32)
     w = float(rec["width"])
     h = w if rec.get("shape") == "square" else float(rec.get("height") or w)
-    return rect(cx, cy, w, h, float(rec.get("rotation") or 0))
+    return Polygon(local_points(plan, rec, [
+        (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2)]))
 
 def furniture_footprint(plan, rec):
-    cx, cy = plan.frame.pt(rec["x"], rec["y"])
-    return rect(cx, cy, float(rec["width"]), float(rec["height"]),
-                float(rec.get("rotation") or 0))
+    w, h = float(rec["width"]), float(rec["height"])
+    return Polygon(local_points(plan, rec, [
+        (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2)],
+        flipped=bool(rec.get("flipped"))))
 
 def text_anchor(plan, rec):
     return plan.frame.pt(rec["x"], rec["y"])     # 文本框左上角

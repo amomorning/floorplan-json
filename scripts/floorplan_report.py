@@ -206,7 +206,10 @@ def write_svg(plan: FloorPlan, path: str | Path, *, show_openings: bool = True,
 
     layout = []
     for wtype in SOLID_WALL_TYPES:
-        geom = plan.wall_solid(wtype)
+        # Railings render as the editor's one-sided offset band (thin-line
+        # convention), not the symmetric IFC body.
+        geom = (unary_union([g for g in plan.railing_bands().values() if not g.is_empty])
+                if wtype == "railing" else plan.wall_solid(wtype))
         if not geom.is_empty:
             layout.append(geom)
     layout.extend(f.polygon for f in plan.faces)
@@ -255,11 +258,14 @@ def write_svg(plan: FloorPlan, path: str | Path, *, show_openings: bool = True,
         out.append(f'<path d="{path_d(room.face.polygon)}" fill="{room.color or "#E2E8F0"}" '
                    f'fill-opacity="0.22" stroke="none"/>')
     for wtype in SOLID_WALL_TYPES:
-        geom = plan.wall_solid(wtype)
+        geom = (unary_union([g for g in plan.railing_bands().values() if not g.is_empty])
+                if wtype == "railing" else plan.wall_solid(wtype))
         if geom.is_empty:
             continue
-        out.append(f'<path d="{path_d(geom)}" fill="{WALL_FILL[wtype]}" fill-rule="evenodd" '
-                   f'stroke="{WALL_FILL[wtype]}" stroke-width="1"/>')
+        fill = "#64748B" if wtype == "railing" else WALL_FILL[wtype]
+        marker = ' class="railing-band"' if wtype == "railing" else ""
+        out.append(f'<path{marker} d="{path_d(geom)}" fill="{fill}" fill-rule="evenodd" '
+                   f'stroke="{fill}" stroke-width="1"/>')
     for wall in plan.walls.values():
         if not wall.centerline.is_empty:
             out.append(f'<polyline points="{polyline_d(wall.centerline.coords)}" fill="none" '
@@ -475,9 +481,12 @@ def write_png(plan: FloorPlan, path: str | Path, dpi: int = 150,
                                 linewidth=0.8, zorder=1)
         if patch is not None:
             ax.add_patch(patch)
+    from shapely.ops import unary_union as _uu
     for wtype in SOLID_WALL_TYPES:
-        patch = _compound_patch(plan.wall_solid(wtype), facecolor=WALL_FILL[wtype],
-                                edgecolor="none", zorder=2)
+        geom = (_uu([g for g in plan.railing_bands().values() if not g.is_empty])
+                if wtype == "railing" else plan.wall_solid(wtype))
+        patch = _compound_patch(geom, facecolor="#64748B" if wtype == "railing"
+                                else WALL_FILL[wtype], edgecolor="none", zorder=2)
         if patch is not None:
             ax.add_patch(patch)
     for op in plan.openings.values():

@@ -105,6 +105,9 @@ y 向下帧与 y 向上帧里法向符号相反，所以"往哪边"的符号（�
   - 默认厚度（`useCanvasStore`）：外墙 300、内墙 200、幕墙 100、栏杆 80、砖墙 240。
   - `level_change`（高差）**只有标注意义**，没有实体墙身。
   - `railing`（栏杆）画成细线 + 投影线，`railingSide`（±1）决定投影偏移方向。
+    体量口径（IFC）仍是对称带环（`wall_solid("railing")`，与
+    `buildPresentationWallRings` 一致）；绘制口径用读入器的 `railing_band()`
+    —— 单侧带，按第 10 条手性规则自动翻侧，`write_svg` / `write_png` 已采用。
 - `curveMode`: `straight`（缺省）| `curve`。曲线墙几何**不存盘**，由节点坐标 +
   相邻同链曲线墙做向心 Catmull-Rom 插值得到。
 - `curveTension`（0–1.5，缺省 0.95）、`curveSegments`（4–64，缺省 16）是**链级**参数：

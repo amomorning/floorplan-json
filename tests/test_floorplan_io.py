@@ -352,7 +352,9 @@ def test_frame_aligned_axes_and_uv():
     data["imageTransform"] = _matrix(rot=math.pi / 2)
     plan = load_floorplan(data)
     (ex, ey), (nx, ny) = plan.frame.aligned_axes()
-    assert (ex, ey) == pytest.approx((0.0, 1.0), abs=1e-9)
+    # Canvas axes mirrored into the y-up frame: u = (cos, -sin), matching the
+    # basis uv_from_px actually returns (see tests/test_handedness.py).
+    assert (ex, ey) == pytest.approx((0.0, -1.0), abs=1e-9)
     assert (nx, ny) == pytest.approx((-1.0, 0.0), abs=1e-9)
     u, v = plan.frame.uv_from_px(10, 0)
     assert (u, v) == pytest.approx((0.0, -10 * S), abs=1e-9)
