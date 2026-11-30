@@ -1,0 +1,120 @@
+{
+  "version": "1.0.0",
+  "exportedAt": "2026-11-30T00:19:55.608Z",
+  "nodes": {
+    "46f35ff2-c006-4899-a077-9391703a2a88": {
+      "id": "46f35ff2-c006-4899-a077-9391703a2a88",
+      "x": -4500,
+      "y": -3000,
+      "connectedWallIds": [
+        "44ccaa02-f2d5-403b-a2ef-4116036a3e82",
+        "5d8063ee-f764-4d81-b9ed-2c7b5398c28e"
+      ]
+    },
+    "480fdb2e-31ca-453c-a9c6-789818360528": {
+      "id": "480fdb2e-31ca-453c-a9c6-789818360528",
+      "x": -4500,
+      "y": 2700,
+      "connectedWallIds": [
+        "44ccaa02-f2d5-403b-a2ef-4116036a3e82",
+        "dba34fc0-11e3-4ee2-a3ef-4187f2becb10"
+      ]
+    },
+    "fe328dc3-f496-439d-89cd-55e6db96adf9": {
+      "id": "fe328dc3-f496-439d-89cd-55e6db96adf9",
+      "x": 4800,
+      "y": 2700,
+      "connectedWallIds": [
+        "dba34fc0-11e3-4ee2-a3ef-4187f2becb10",
+        "36ad35c2-5438-49bf-9731-44ad2c90d344"
+      ]
+    },
+    "0ed6f8ab-891f-4f84-b01e-ed21f50b5874": {
+      "id": "0ed6f8ab-891f-4f84-b01e-ed21f50b5874",
+      "x": 4800,
+      "y": -3000,
+      "connectedWallIds": [
+        "36ad35c2-5438-49bf-9731-44ad2c90d344",
+        "5d8063ee-f764-4d81-b9ed-2c7b5398c28e"
+      ]
+    }
+  },
+  "walls": {
+    "44ccaa02-f2d5-403b-a2ef-4116036a3e82": {
+      "id": "44ccaa02-f2d5-403b-a2ef-4116036a3e82",
+      "startNodeId": "46f35ff2-c006-4899-a077-9391703a2a88",
+      "endNodeId": "480fdb2e-31ca-453c-a9c6-789818360528",
+      "thickness": 300,
+      "type": "exterior",
+      "railingSide": 1,
+      "curveMode": "straight",
+      "curveTension": 0.95,
+      "curveSegments": 16
+    },
+    "dba34fc0-11e3-4ee2-a3ef-4187f2becb10": {
+      "id": "dba34fc0-11e3-4ee2-a3ef-4187f2becb10",
+      "startNodeId": "480fdb2e-31ca-453c-a9c6-789818360528",
+      "endNodeId": "fe328dc3-f496-439d-89cd-55e6db96adf9",
+      "thickness": 300,
+      "type": "exterior",
+      "railingSide": 1,
+      "curveMode": "straight",
+      "curveTension": 0.95,
+      "curveSegments": 16
+    },
+    "36ad35c2-5438-49bf-9731-44ad2c90d344": {
+      "id": "36ad35c2-5438-49bf-9731-44ad2c90d344",
+      "startNodeId": "fe328dc3-f496-439d-89cd-55e6db96adf9",
+      "endNodeId": "0ed6f8ab-891f-4f84-b01e-ed21f50b5874",
+      "thickness": 300,
+      "type": "exterior",
+      "railingSide": 1,
+      "curveMode": "straight",
+      "curveTension": 0.95,
+      "curveSegments": 16
+    },
+    "5d8063ee-f764-4d81-b9ed-2c7b5398c28e": {
+      "id": "5d8063ee-f764-4d81-b9ed-2c7b5398c28e",
+      "startNodeId": "0ed6f8ab-891f-4f84-b01e-ed21f50b5874",
+      "endNodeId": "46f35ff2-c006-4899-a077-9391703a2a88",
+      "thickness": 300,
+      "type": "exterior",
+      "railingSide": 1,
+      "curveMode": "straight",
+      "curveTension": 0.95,
+      "curveSegments": 16
+    }
+  },
+  "openings": {},
+  "columns": {},
+  "rooms": {},
+  "verticals": {
+    "dad02fb0-183d-4f49-b093-e3f6c4ab99bf": {
+      "id": "dad02fb0-183d-4f49-b093-e3f6c4ab99bf",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "kind": "stair_straight",
+      "stairwellWidth": 1500,
+      "stairwellLength": 4800,
+      "floorHeight": 3000,
+      "direction": 1,
+      "floorType": "mid"
+    }
+  },
+  "furniture": {},
+  "texts": {},
+  "axisGrids": {},
+  "imageTransform": {
+    "a": 1,
+    "b": 0,
+    "c": 0,
+    "d": 1,
+    "e": 0,
+    "f": 0
+  },
+  "metadata": {
+    "imageWidth": 0,
+    "imageHeight": 0
+  }
+}

@@ -267,44 +267,41 @@ def text_anchor(plan, rec):
 `furniture.symbolId` 指向内置图库（`BUILTIN_SYMBOLS`，见 protocol.md §3.7）；
 要画图元得自己按 symbol 重画，包围盒只能做占位。
 
-## 11. 竖向构件包围盒（`VerticalGeometryService` + `StairCalculator`）
+## 11. 竖向构件绘制（`VerticalGeometryService` + `StairCalculator`）
 
-楼梯的踏步由层高与梯井长度双向推导：目标踢面 165、最小踏面 260、最小平台 1200，
-踏步数 `round(层高/165)` 后夹下限（U 形梯再取偶），踏面 `max((梯井长−平台)/踏步数, 260)`。
+六种 kind（`stair_straight / stair_u / elevator / escalator / steps / ramp`）的
+逐 kind 图元已移植进 `scripts/floorplan_verticals.py`（与 TS 源码逐行对齐）：
+踏步推导（目标踢面 165、最小踏面 260、最小平台 1200，踏步数 `round(层高/165)`
+夹下限、U 形梯取偶，踏面填满梯井长再被 260 夹住）、折断线（55% 跑步处，首层单线、
+标准层双线）、电梯轿厢/对重（gap 100、对重 `min(200, 深度10%)`）、扶梯 30° 推导、
+坡度标注。
 
 ```python
-import math
+from floorplan_verticals import (generate_vertical_geometry,  # 局部图元（mm，原点在包围盒中心）
+                                 place_vertical, vertical_rows,
+                                 match_groups)
 
-TARGET_RISER, MIN_TREAD, MIN_LANDING = 165.0, 260.0, 1200.0
-
-def stair_steps(floor_height, override, minimum, even=False):
-    n = int(override) if override else int(round(floor_height / TARGET_RISER))
-    n = max(n, minimum)
-    return n + 1 if (even and n % 2) else n
-
-def vertical_bbox(rec):
-    """局部包围盒 (宽, 长)，毫米；再套 rect() 得到 footprint。"""
-    kind = rec.get("kind")
-    if kind == "elevator":
-        return (rec["shaftWidth"], rec["shaftDepth"])
-    if kind == "ramp":
-        return (rec["rampLength"], rec["rampWidth"])
-    if kind == "escalator":                       # 30° 倾斜 + 两端 2500 平台
-        return (2 * 2500 + rec["floorHeight"] / math.tan(math.pi / 6), rec["width"])
-    width, length = rec["stairwellWidth"], rec["stairwellLength"]
-    if kind == "stair_u":
-        gap = rec.get("stairwellGap", 100)
-        total = stair_steps(rec["floorHeight"], rec.get("stepCountOverride"), 4, even=True)
-        flight = (width - gap) / 2
-        landing = max(flight, MIN_LANDING)
-        tread = max((length - landing) / (total / 2), MIN_TREAD)
-        return (flight * 2 + gap, total / 2 * tread + landing)
-    total = stair_steps(rec["floorHeight"], rec.get("stepCountOverride"),
-                        1 if kind == "steps" else 3)
-    landing = max(width, MIN_LANDING) if kind == "stair_straight" else 0.0
-    tread = max((length - landing) / total, MIN_TREAD)
-    return (tread * total, width)
+geo = generate_vertical_geometry(rec)      # .bbox / .lines / .rects / .arrows / .texts /
+                                           # .dashed_lines / .polylines / .path_arrows
+placed = place_vertical(plan, rec)         # 已落位到 plan 的 mm 帧（画 SVG/PNG 直接用）
+rows = vertical_rows(plan)                 # 摘要行：中心/旋转/footprint/所在房间
+groups = match_groups([("a.json", plan_a), ("b.json", plan_b)])
+                                           # 跨文件按 kind+推导 footprint 配对同一部楼梯
 ```
+
+**落位手性**：局部图元和 `rotation`（屏幕顺时针度）都是画布帧口径，直接在 mm
+代数里旋转会镜像（与第 10 条门开向同一陷阱）。`place_vertical` 把每个点走
+局部 mm → 画布 px → `frame.pt`，`y_up` 两种帧都天然正确。footprint 尺寸取
+局部 bbox（与旋转无关），跨文件匹配不受朝向影响。
+
+多文件快速核对（输入任意个 json，打印每文件的竖向落位表 + 跨文件配对）：
+
+```bash
+uv run python scripts/floorplan_verticals.py a.json b.json c.json
+```
+
+`write_svg` / `write_png` 在文件含竖向时自动追加 `<g id="verticals">` 图层
+（踏步、折断线、轿厢、上/下 标注、坡度），`show_verticals=False` 关掉。
 
 ## 12. 轴网（轴位置在轴网自身坐标系）
 

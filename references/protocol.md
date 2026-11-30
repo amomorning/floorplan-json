@@ -191,7 +191,8 @@ y 向下帧与 y 向上帧里法向符号相反，所以"往哪边"的符号（�
 
 踏步/踏面由 `StairCalculator` 双向推导：目标踢面 165 mm、最小踏面 260 mm、
 最小平台 1200 mm；`stairwellLength` 决定踏面（`platform` 之外的余量均分），
-再被 260 mm 下限夹住。
+再被 260 mm 下限夹住。逐 kind 绘制图元与落位已移植进 `floorplan_verticals.py`
+（`generate_vertical_geometry` / `place_vertical`），配方见 recipes.md §11。
 
 ### 3.7 furniture
 

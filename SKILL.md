@@ -184,6 +184,8 @@ op.swing_normal                              # 门扇指向的单位向量（已
 op.leaf_tip()                                # 门扇端点：hinge→leaf_tip 画扇，再连到 jamb 画弧
 plan.degrees()                               # 节点度；components() / isolated_nodes() 同类
 plan.to_grid(geom)                            # 把 mm 几何旋到标定网格（仅展示用）
+place_vertical(plan, rec)                     # 竖向构件落位图元（踏步/轿厢/箭头，帧感知）
+vertical_rows(plan) / match_groups(...)       # 竖向落位摘要 / 跨文件同梯配对
 plan.wall_slabs("exterior")                  # 按洞口高度分段的 3D 截面
 plan.raw                                     # 未解析的原始记录（柱/家具/轴网/…）
 
@@ -206,7 +208,7 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
 产物写到 `out/<文件名>/`。
 
 技能自带一个合成样例 `assets/sample-floorplan.json`（2 房间 / 7 墙 / 3 洞口）；
-`tests/` 里 43 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG 与 TS 对账。
+`tests/` 里 61 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG、竖向绘制与 TS 对账。
 
 ## 常见追问怎么回
 
@@ -226,6 +228,10 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
   `op.leaf_tip()`（第 10 条）；典型症状是内门朝走廊开，别改数据、别改 `wall_normal`，
   只是 y 向上帧里 `direction` 没镜像。`tests/test_reference_parity.py::
   test_door_swings_open_into_the_room_they_serve` 就是这个 bug 的回归。
+- "楼梯/电梯/扶梯怎么画 / 多个导出里楼梯在哪" → `floorplan_verticals.py`：
+  `generate_vertical_geometry`（六种 kind 的踏步/折断线/轿厢图元）、`place_vertical`
+  （落位，手性已处理）、`vertical_rows` / `match_groups`（多 json 落位表与同梯配对），
+  或直接 `python scripts/floorplan_verticals.py a.json b.json`。SVG/PNG 自动画竖向图层。
 
 ## 文件
 
@@ -237,8 +243,9 @@ references/algorithms.md    算法复刻（公式 + 参数 + 实测对账）
 references/recipes.md       分析配方（面积/邻接/工程量/掩膜/疏散/可选实体/3D）
 scripts/floorplan_io.py     读入器：十条约定 + 体检（只依赖 shapely）
 scripts/floorplan_report.py 摘要 + SVG/PNG/GeoJSON/GLB + PIPELINE 图元对照表
+scripts/floorplan_verticals.py 竖向构件：六种 kind 逐 kind 图元、落位、多文件配对 CLI
 scripts/floorplan_inspect.py 交互式 CLI（选文件 → 选动作 → 打印用到的图元）
 assets/sample-floorplan.json 合成样例（2 房间 / 7 墙 / 3 洞口）
 assets/reference-floorplan.json 真实导出（回归对账用的样本）
-tests/                      43 个用例（含与 TS 源码的回归对账）
+tests/                      61 个用例（含与 TS 源码的回归对账）
 ```

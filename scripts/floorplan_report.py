@@ -197,8 +197,10 @@ def _rings(geom: Any) -> list[list[tuple[float, float]]]:
     return out
 
 
-def write_svg(plan: FloorPlan, path: str | Path, *, show_openings: bool = True) -> None:
-    """Dependency-free 2D SVG: room tints, wall bodies, centerlines, openings."""
+def write_svg(plan: FloorPlan, path: str | Path, *, show_openings: bool = True,
+              show_verticals: bool = True) -> None:
+    """Dependency-free 2D SVG: room tints, wall bodies, centerlines, openings,
+    plus a `<g id="verticals">` layer when the file has vertical entities."""
     from shapely.geometry import LineString
     from shapely.ops import unary_union
 
@@ -278,8 +280,65 @@ def write_svg(plan: FloorPlan, path: str | Path, *, show_openings: bool = True) 
         out.append(f'<text x="{fx(x):.2f}" y="{fy(y):.2f}" font-size="{size:.1f}" '
                    f'font-family="{font}" text-anchor="middle" fill="#0F172A">'
                    f'{escape(room.label_text)}</text>')
+    if show_verticals:
+        _svg_verticals(plan, out, fx, fy, font)
     out.append("</svg>")
     Path(path).write_text("\n".join(out), encoding="utf-8")
+
+
+def _svg_arrowhead(tail, head, head_len: float) -> list[tuple[float, float]]:
+    """Filled triangle at `head`, oriented tail→head, `head_len` mm wide."""
+    dx, dy = head[0] - tail[0], head[1] - tail[1]
+    length = (dx * dx + dy * dy) ** 0.5 or 1.0
+    ux, uy = dx / length, dy / length
+    px_, py_ = -uy, ux
+    return [head, (head[0] - ux * head_len + px_ * head_len * 0.4,
+                   head[1] - uy * head_len + py_ * head_len * 0.4),
+            (head[0] - ux * head_len - px_ * head_len * 0.4,
+             head[1] - uy * head_len - py_ * head_len * 0.4)]
+
+
+def _svg_verticals(plan: FloorPlan, out: list[str], fx, fy, font: str) -> None:
+    """Draw every vertical entity: treads/break lines/car/shaft/arrow texts."""
+    from floorplan_verticals import iter_verticals, place_vertical
+
+    verticals = list(iter_verticals(plan))
+    if not verticals:
+        return
+    out.append('<g id="verticals" fill="none" stroke="#B45309" stroke-width="1.5">')
+    for _vid, rec in verticals:
+        try:
+            placed = place_vertical(plan, rec)
+        except ValueError:
+            continue                          # unknown kind: skip, don't fail the sheet
+
+        def pts(seq):
+            return " ".join(f"{fx(x):.2f},{fy(y):.2f}" for x, y in seq)
+
+        for (a, b) in placed.lines:
+            out.append(f'<line x1="{fx(a[0]):.2f}" y1="{fy(a[1]):.2f}" '
+                       f'x2="{fx(b[0]):.2f}" y2="{fy(b[1]):.2f}"/>')
+        for (a, b) in placed.dashed:
+            out.append(f'<line x1="{fx(a[0]):.2f}" y1="{fy(a[1]):.2f}" '
+                       f'x2="{fx(b[0]):.2f}" y2="{fy(b[1]):.2f}" stroke-dasharray="60 40"/>')
+        for corners in placed.rects:
+            out.append(f'<polygon points="{pts(corners + [corners[0]])}"/>')
+        for poly in placed.polylines:
+            out.append(f'<polyline points="{pts(poly)}"/>')
+        for tail, head, head_len in placed.arrows:
+            out.append(f'<line x1="{fx(tail[0]):.2f}" y1="{fy(tail[1]):.2f}" '
+                       f'x2="{fx(head[0]):.2f}" y2="{fy(head[1]):.2f}"/>')
+            tri = _svg_arrowhead(tail, head, max(head_len, 1.0))
+            out.append(f'<polygon points="{pts(tri)}" fill="#B45309" stroke="none"/>')
+        for path in placed.path_arrows:
+            out.append(f'<polyline points="{pts(path)}"/>')
+            tri = _svg_arrowhead(path[-2], path[-1], 200.0)
+            out.append(f'<polygon points="{pts(tri)}" fill="#B45309" stroke="none"/>')
+        for (x, y), label in placed.texts:
+            out.append(f'<text x="{fx(x):.2f}" y="{fy(y):.2f}" font-size="200" '
+                       f'font-family="{font}" text-anchor="middle" fill="#B45309" '
+                       f'stroke="none">{escape(label)}</text>')
+    out.append("</g>")
 
 
 def write_geojson(plan: FloorPlan, path: str | Path) -> None:
@@ -323,6 +382,42 @@ def write_geojson(plan: FloorPlan, path: str | Path) -> None:
                                      ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def _png_verticals(plan: FloorPlan, ax: Any) -> None:
+    """Raster twin of `_svg_verticals`: treads, break lines, shaft, arrows."""
+    from floorplan_verticals import iter_verticals, place_vertical
+
+    for _vid, rec in iter_verticals(plan):
+        try:
+            placed = place_vertical(plan, rec)
+        except ValueError:
+            continue
+        for a, b in placed.lines:
+            ax.plot([a[0], b[0]], [a[1], b[1]], color="#B45309", linewidth=1.2, zorder=4)
+        for a, b in placed.dashed:
+            ax.plot([a[0], b[0]], [a[1], b[1]], color="#B45309", linewidth=1.2,
+                    linestyle="--", zorder=4)
+        for corners in placed.rects:
+            xs = [p[0] for p in corners] + [corners[0][0]]
+            ys = [p[1] for p in corners] + [corners[0][1]]
+            ax.plot(xs, ys, color="#B45309", linewidth=1.2, zorder=4)
+        for poly in placed.polylines:
+            xs, ys = zip(*poly)
+            ax.plot(xs, ys, color="#B45309", linewidth=1.2, zorder=4)
+        for tail, head, head_len in placed.arrows:
+            ax.plot([tail[0], head[0]], [tail[1], head[1]], color="#B45309",
+                    linewidth=1.2, zorder=4)
+            tri = _svg_arrowhead(tail, head, max(head_len, 1.0))
+            ax.fill([p[0] for p in tri], [p[1] for p in tri], color="#B45309", zorder=4)
+        for path in placed.path_arrows:
+            xs, ys = zip(*path)
+            ax.plot(xs, ys, color="#B45309", linewidth=1.2, zorder=4)
+            tri = _svg_arrowhead(path[-2], path[-1], 200.0)
+            ax.fill([p[0] for p in tri], [p[1] for p in tri], color="#B45309", zorder=4)
+        for (x, y), label in placed.texts:
+            ax.text(x, y, label, ha="center", va="center", fontsize=8,
+                    color="#B45309", zorder=5)
+
+
 def _compound_patch(geom: Any, **kwargs: Any) -> Any:
     """matplotlib PathPatch that keeps polygon holes open."""
     from matplotlib.patches import PathPatch
@@ -338,7 +433,8 @@ def _compound_patch(geom: Any, **kwargs: Any) -> Any:
     return PathPatch(MplPath.make_compound_path(*paths), **kwargs)
 
 
-def write_png(plan: FloorPlan, path: str | Path, dpi: int = 150) -> None:
+def write_png(plan: FloorPlan, path: str | Path, dpi: int = 150,
+              show_verticals: bool = True) -> None:
     """Matplotlib raster of the same layers (needs `uv sync --extra png`).
 
     The figure follows the plan bounds (an elongated plan no longer sits in a
@@ -400,6 +496,8 @@ def write_png(plan: FloorPlan, path: str | Path, dpi: int = 150) -> None:
     for (x, y), names in labels.values():
         ax.text(x, y, " / ".join(dict.fromkeys(names)), ha="center", va="center",
                 fontsize=8, zorder=5)
+    if show_verticals:
+        _png_verticals(plan, ax)
 
     ax.set_aspect("equal")
     ax.set_facecolor("white")

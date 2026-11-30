@@ -42,9 +42,10 @@ uv sync --extra glb                                      # 出 GLB 时才要 tri
 ## 用法
 
 ```bash
-uv run pytest -q                                        # 43 个用例
+uv run pytest -q                                        # 61 个用例
 uv run python scripts/floorplan_inspect.py              # 交互：列 ./data/*.json → 选动作
 uv run python scripts/floorplan_inspect.py plan.json    # 脚本用法：只打印摘要
+uv run python scripts/floorplan_verticals.py a.json b.json   # 多文件竖向落位 + 同梯配对
 ```
 
 菜单：`1` 摘要表，`2` 平面图 PNG+SVG，`3` GeoJSON，`4` GLB，`5` 流水线讲解；
@@ -82,10 +83,12 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
 | `references/recipes.md` | 分析配方：面积、邻接、泡泡图、工程量、掩膜、疏散、3D |
 | `scripts/floorplan_io.py` | 读入器：十条约定 + 体检（只依赖 shapely） |
 | `scripts/floorplan_report.py` | 摘要 + SVG/PNG/GeoJSON/GLB + `PIPELINE` 图元对照表 |
+| `scripts/floorplan_verticals.py` | 竖向构件：六种 kind 图元（`VerticalGeometryService` 移植）、落位、多文件配对 |
 | `scripts/floorplan_inspect.py` | 交互式 CLI：选文件 → 选动作 → 打印用到的图元 |
 | `assets/sample-floorplan.json` | 合成样例（2 房间 / 7 墙 / 3 洞口） |
 | `assets/reference-floorplan.json` | 真实导出（回归对账用的默认样本） |
-| `tests/` | 43 个用例：核心算法、配方、CLI、SVG/PNG、与 TS 源码的回归对账 |
+| `assets/stairwell-only.json` | 真实导出：仅楼梯间四墙 + 一部直跑梯（竖向用例样本） |
+| `tests/` | 61 个用例：核心算法、配方、CLI、SVG/PNG、竖向绘制、与 TS 源码的回归对账 |
 
 ## 怎么确认自己的实现是对的
 
