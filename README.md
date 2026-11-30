@@ -37,8 +37,8 @@ JSON 由在线平台产生：**<https://konva.archialgo.com/>**（画平面图 +
 | **画布帧** | 底图像素，原点左上，**y 向下** | JSON 里所有 `x/y`；`rotation`（度，屏幕顺时针）；±1 侧标 `direction` / `railingSide` |
 | **mm 帧** | 乘 `imageTransform` 比例尺并翻成 **y 向上** | 本技能输出的全部几何（可与 DXF / IFC 直接对比） |
 
-翻帧会**镜像手性**：所有“往哪边”的侧标在 mm 帧里要取反——这是本数据最大的坑，
-读入器已处理，自己写几何时要记住（详见“已知的坑”与 SKILL.md 第 10 条）。
+翻帧会**镜像手性**：所有“往哪边”的侧标在 mm 帧里要取反——这是本数据最重要的约束，
+读入器已处理，自己写几何时要记住（详见“已知约束”与 SKILL.md 第 10 条）。
 
 ## 数据从哪来
 
@@ -138,7 +138,7 @@ report.write_svg(plan, "plan.svg")          # 还有 write_png / write_geojson /
    y 向上帧里不镜像就会整体开到墙的另一侧。回归用例：
    `tests/test_reference_parity.py::test_door_swings_open_into_the_room_they_serve`。
 
-## 已知的坑（详情见 SKILL.md）
+## 已知约束（详情见 SKILL.md）
 
 - 位置是**底图像素**，尺寸是**毫米**，不要统一乘比例尺；y 要翻成向上。
 - 房间 `wallIds` 可能过期：精确匹配 → Jaccard ≥ 0.5 → 否则丢弃并记 issue。

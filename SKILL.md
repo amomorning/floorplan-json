@@ -138,7 +138,7 @@ footprint 画成镜像）；轴网基向量 `aligned_axes` 已改为与 `uv_from
 | `opening_exceeds_wall` | `position·墙长 + width > 墙长` | 几何已夹到墙长；`opening.effective_width_mm` 是实际可用宽度（`width_mm` 保留导出值） |
 | `node_wall_links_inconsistent` | `connectedWallIds` 过期 | 永远从 `walls[]` 反推度数 |
 
-另外两个纯数据坑：
+另外两个纯数据约束：
 
 - `rooms[].label` 可能是 U+FFFD（上游编码丢字节，不可逆）。`room.label_text`
   会自动退回 color → 预设语义（卧室/客厅/走廊/卫生间/厨房/阳台…）。

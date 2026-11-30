@@ -32,7 +32,7 @@ walk:  取一面未访问的墙 → 沿两端向两边扩展，
        且下一面墙未访问、key 相同。
 ```
 
-两条容易踩的坑：
+两条容易违反的约束：
 
 1. **必须按墙体类型分别建链**。导出路径是
    `buildPresentationWallRingsByType → buildPresentationWallGeometry(typeWalls, …)`，
