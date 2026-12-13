@@ -9,20 +9,44 @@ description: >
   bubble-diagram, evacuation, SVG / PNG / GeoJSON / GLB questions. Use when a
   task involves floorplan-*.json, floorplan-konva or konva.archialgo.com exports,
   户型图 / 平面图 JSON, 房间面积, 墙身面积, 墙中线面积, 房间邻接, 共墙, 泡泡图,
-  门窗表, 门开向 / 门扇画反了, 开窗率, 疏散距离, 3D 平面图导出.
+  门窗表, 门开向 / 门扇画反了, 开窗率, 疏散距离, 3D 平面图导出,
+  生成平面图写回 konva 可导入的 JSON (新建图纸 → 导入 JSON): rooms_to_plan /
+  build_document / check_importable, 导入 Konva, 写入协议, 生成布局导出,
+  floorplan json writer, importable check, 单位阵 空白画布 mm.
 ---
 
-# FloorPlan JSON 读取与分析
+# FloorPlan JSON 读取、分析与写入
 
 `floorplan-konva`（在线平台 <https://konva.archialgo.com/>：画平面图 + AI 识别 + 出图）
 导出的 `floorplan-*.json` 是**参数化**平面数据：存的是节点、墙、门窗参数、房间边界 id，
 几何要在读取端重算。本技能给出协议、必须复刻的算法、一个可照抄的最小读入器，以及
 可选的分析配方。
 
-数据只有一条来源：在 <https://konva.archialgo.com/> 上导入底图并**标定比例尺**
+**两个方向**：读（导出 JSON → 几何 / 面积 / 邻接 / 出图）与**写**（程序生成的布局 →
+编辑器能导入的 JSON，入口「新建图纸 → 📄 导入 JSON」）。写侧的规则来自编辑器**加载时**
+的判定（`parseFloorplanImport` / `extractRooms` / `findRoomFaceByWallIds`），与读侧的
+容差规则**不对称**——完整规则表见 `references/protocol.md` §6，实现是
+`scripts/floorplan_write.py`。
+
+```python
+from floorplan_write import rooms_to_plan, check_importable, save_floorplan
+
+doc = rooms_to_plan([ring_a, ring_b], labels=["卧室", "客厅"],
+                    doors=[("卧室", "客厅", 0.5, 900, "客厅")])   # 铺排好的房间环
+assert doc.check().clean                                       # 交付标准
+save_floorplan(doc, "floorplan-mine.json")
+```
+
+只有墙中线、没有房间多边形（L 形相接、带院子、悬空墙）时用 `build_document(segments,
+openings, rooms)`。生成器最常犯的错：给 mm 坐标配一个假比例尺 + 假底图尺寸（面积错 100 倍）、
+房间 `wallIds` 不等于任何一个面（编辑器静默不画）、跨节点洞口的墙存储方向让链走不通。
+`check_importable(doc)` 会把这三类全部拦下来。
+
+编辑器导出的数据来源：在 <https://konva.archialgo.com/> 上导入底图并**标定比例尺**
 （得到 `imageTransform`），沿底图绘出或让 AI 识别出节点 / 墙 / 门窗 / 房间，再导出
 JSON（`ExportService.exportToJSON()`，文件名 `floorplan-<timestamp>.json`，
-`version: "1.0.0"`）。本技能**只读**这个文件：不回写、不连平台、不联网。
+`version: "1.0.0"`）。读侧只消费这个文件：不连平台、不联网。写侧产出**同构**的文件
+（九张表 + 变换 + metadata），但按空白画布契约：单位阵、1 世界单位 = 1 mm、`metadata` 全 0。
 
 拿到文件后第一步永远是看 `plan.frame.calibrated` / `plan.issues`：有底图但矩阵是单位阵
 的文件（`uncalibrated`）比例尺未知，不能出任何面积或长度结论——回平台重新标定再导出。
@@ -170,6 +194,7 @@ uv sync --extra png                   # 出 PNG 时才需要 matplotlib
 uv sync --extra glb                   # 出 GLB 时才需要 trimesh
 cp <skill>/scripts/floorplan_io.py .  # 读入器（协议 → 几何）
 cp <skill>/scripts/floorplan_report.py .   # 摘要 + SVG/PNG/GeoJSON/GLB + 图元对照表
+cp <skill>/scripts/floorplan_write.py .    # 写入器（布局 → 可导入 JSON）+ 导入判定
 ```
 
 ```python
@@ -195,6 +220,21 @@ vertical_rows(plan) / match_groups(...)       # 竖向落位摘要 / 跨文件�
 plan.wall_slabs("exterior")                  # 按洞口高度分段的 3D 截面
 plan.raw                                     # 未解析的原始记录（柱/家具/轴网/…）
 
+# --- 写：生成布局 → 可导入 JSON ------------------------------------------------
+from floorplan_write import (rooms_to_plan, build_document, check_importable,
+                             save_floorplan, line, arc, curve)
+
+rooms_to_plan(rings, labels=..., doors=..., units="mm"|"m")   # 铺排好的房间环
+build_document(segments, openings=..., rooms=...)             # 只有墙中线时
+check_importable(doc)        # .ok（编辑器能开）/ .clean（开出来一样）/ .report()
+save_floorplan(doc, path)    # UTF-8，ensure_ascii=False
+
+# --- 曲线墙（编辑器不存曲线几何：写控制点，它自己插值）------------------------
+arc(center, radius, start_deg, end_deg, "exterior")   # 圆弧，控制点每 6°（0.08%·r）
+curve(pts, "railing", tension=0.95, segments=16)      # 任意控制点
+line((x0, y0), (x1, y1))                              # 环里的显式直线边
+# 都能混进 build_document 的 segments，或作为 rooms_to_plan 的环边（类型可省）
+
 report.write_png(plan, "plan.png")           # 平面图（matplotlib）
 report.write_svg(plan, "plan.svg")
 report.write_geojson(plan, "plan.geojson")
@@ -214,7 +254,12 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
 产物写到 `out/<文件名>/`。
 
 技能自带一个合成样例 `assets/sample-floorplan.json`（2 房间 / 7 墙 / 3 洞口）；
-`tests/` 里 69 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG、竖向绘制、手性口径与 TS 对账。
+`tests/` 里 130 个用例覆盖核心算法、配方、交互式 CLI、SVG/PNG、竖向绘制、手性口径、TS 对账，
+以及写侧的 89 个（节点合并 / 打断 / 合并 / 面集合相等 / 洞口 span 与方向 / 铺排校验 /
+导入判定三档严重级别 / 曲线原语与弧步长 / 曲线上插控制点与去重 / 带弧的环 / 曲线上的洞口）。
+
+写侧的最终对账不靠复刻：拿 `floorplan-konva` 源码写一个临时 vitest，直接调用真实的
+`parseFloorplanImport` + `extractRooms` + `findRoomFaceByWallIds`（配方见 protocol §6.8）。
 
 ## 常见追问怎么回
 
@@ -242,16 +287,19 @@ uv run python scripts/floorplan_inspect.py plan.json   # 脚本用法：只打�
 ## 文件
 
 ```
-SKILL.md                    技能正文（协议要点、十条约定、体检、验证）
+SKILL.md                    技能正文（协议要点、十条约定、体检、验证、写入入口）
 README.md                   仓库说明：数据从哪来、怎么装、怎么跑
-references/protocol.md      数据协议（字段/单位/语义/异常）
+references/protocol.md      数据协议（§1–§5 读：字段/单位/语义/异常；§6 写：W1–W34 规则表）
 references/algorithms.md    算法复刻（公式 + 参数 + 实测对账）
 references/recipes.md       分析配方（面积/邻接/工程量/掩膜/疏散/可选实体/3D）
 scripts/floorplan_io.py     读入器：十条约定 + 体检（只依赖 shapely）
 scripts/floorplan_report.py 摘要 + SVG/PNG/GeoJSON/GLB + PIPELINE 图元对照表
 scripts/floorplan_verticals.py 竖向构件：六种 kind 逐 kind 图元、落位、多文件配对 CLI
 scripts/floorplan_inspect.py 交互式 CLI（选文件 → 选动作 → 打印用到的图元）
+scripts/floorplan_write.py  写入器：rooms_to_plan / build_document / check_importable /
+                            line · arc · curve（曲线墙控制点，见 protocol §6.9）
 assets/sample-floorplan.json 合成样例（2 房间 / 7 墙 / 3 洞口）
-assets/reference-floorplan.json 真实导出（回归对账用的样本）
-tests/                      69 个用例（含与编辑器实现的回归对账）
+assets/reference-floorplan.json 真实导出（回归对账用的样本；ok 但有 defects）
+assets/stairwell-only.json  空白画布导出（与生成器产出同构：单位阵 + 零 metadata）
+tests/                      160 个用例（含与编辑器实现的回归对账；写侧 89 个，含曲线墙）
 ```

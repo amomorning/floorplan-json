@@ -12,7 +12,7 @@ pixels, sizes in millimetres, `imageTransform` carries the mm/px scale.
 import math
 
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point
 
 from floorplan_io import DEFAULT_IFC_PARAMS, HeightParams, load_floorplan
 from floorplan_report import summarize
@@ -178,6 +178,52 @@ def test_curve_wall_sampling_follows_chain_catmull_rom():
     assert cw2.coords[-1] == pytest.approx((2500.0, (IMG_H - 100) * S))  # c3
     mid = cw1.interpolate(0.5, normalized=True)
     assert abs(mid.y - IMG_H * S) > 1.0  # bulges off the chord
+
+
+def test_curve_span_chains_ignore_straight_wall_neighbours():
+    """WallGeometryService.computeWallSpans chains CURVE walls only (key
+    type|thickness|railingSide|curveMode, adjacency counted over curve walls
+    alone): a same-type straight wall landing on an interior control node
+    must not break the sampled curve. (The render-path chains, built per type
+    over straight + curve walls, DO break there — bodies only.)"""
+    data = apartment()
+    pts = {"c1": (0, 0), "c2": (100, 0), "c3": (170, 70), "c4": (200, 150), "t": (40, 60)}
+    data["nodes"] = {k: {"id": k, "x": x, "y": y, "connectedWallIds": []} for k, (x, y) in pts.items()}
+    walls = {f"cw{i}": {"id": f"cw{i}", "startNodeId": f"c{i}", "endNodeId": f"c{i + 1}",
+                        "thickness": 200, "type": "exterior", "curveMode": "curve"}
+             for i in (1, 2, 3)}
+    walls["sw"] = {"id": "sw", "startNodeId": "c2", "endNodeId": "t",
+                   "thickness": 200, "type": "exterior"}
+    data["walls"] = walls
+    for key in ("openings", "rooms", "columns", "verticals", "furniture", "texts", "axisGrids"):
+        data[key] = {}
+    plan = load_floorplan(data)
+
+    # one smooth chain through c1..c4: every span carries DEFAULT_SEGMENTS + 1 samples
+    assert [len(plan.walls[f"cw{i}"].centerline.coords) for i in (1, 2, 3)] == [17, 17, 17]
+    assert len(plan.walls["sw"].centerline.coords) == 2          # straight: chord
+    # the middle span bulges off its own chord -> it is curve-sampled, not a chord fallback
+    mid = plan.walls["cw2"].centerline.interpolate(0.5, normalized=True)
+    chord = LineString([plan.walls["cw2"].centerline.coords[0],
+                        plan.walls["cw2"].centerline.coords[-1]])
+    assert mid.distance(chord) > 1.0
+    # ... while the render-path chain does break at c2 (3 walls of this type there)
+    assert plan.walls["cw1"].chain_id != plan.walls["cw2"].chain_id
+
+
+def test_curve_chain_report_groups_curve_walls_only():
+    data = apartment()
+    pts = {"c1": (0, 0), "c2": (100, 0), "c3": (170, 70)}
+    data["nodes"] = {k: {"id": k, "x": x, "y": y, "connectedWallIds": []} for k, (x, y) in pts.items()}
+    data["walls"] = {f"cw{i}": {"id": f"cw{i}", "startNodeId": f"c{i}", "endNodeId": f"c{i + 1}",
+                                "thickness": 200, "type": "exterior", "curveMode": "curve"}
+                     for i in (1, 2)}
+    for key in ("openings", "rooms", "columns", "verticals", "furniture", "texts", "axisGrids"):
+        data[key] = {}
+    plan = load_floorplan(data)
+    assert [list(c) for c in plan.curve_chains()] == [["cw1", "cw2"]]
+    span = plan.wall_span("cw1")
+    assert len(span) == 17 and tuple(span[0]) == pytest.approx((0.0, IMG_H * S))
 
 
 # ── openings ───────────────────────────────────────────────────────────────

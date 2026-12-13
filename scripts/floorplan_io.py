@@ -37,7 +37,7 @@ import json
 import math
 import os
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import shapely
 from shapely.geometry import LineString, Point, Polygon
@@ -548,9 +548,14 @@ class _Chain:
 
 
 def _build_chains(walls: Sequence[WallGeom], nodes: Mapping[str, Mapping[str, float]],
-                  start_index: int = 0) -> list[_Chain]:
-    """WallBufferService.buildWallChains, on ONE wall type at a time:
-    key = (thickness, curveMode), continue only through degree-2 nodes."""
+                  start_index: int = 0,
+                  key: Callable[[WallGeom], Any] | None = None) -> list[_Chain]:
+    """WallBufferService.buildWallChains over the given walls: continue only
+    through nodes where exactly two of THE GIVEN walls meet and the group key
+    matches. Default key = (thickness, curveMode) — the render path, fed one
+    wall type at a time. The sampled spans use another grouping (see
+    FloorPlan._read_walls: curve walls only, key incl. type and railingSide)."""
+    key = key or (lambda w: (w.thickness, w.curve_mode))
     wall_map = {w.id: w for w in walls}
     adj: dict[str, list[tuple[str, str]]] = {}
     for w in walls:
@@ -564,7 +569,7 @@ def _build_chains(walls: Sequence[WallGeom], nodes: Mapping[str, Mapping[str, fl
     for w in walls:
         if w.id in visited or w.start_node not in nodes or w.end_node not in nodes:
             continue
-        key = (w.thickness, w.curve_mode)
+        group = key(w)
         visited.add(w.id)
         node_ids, wall_ids = [w.start_node, w.end_node], [w.id]
         for side in ("end", "start"):
@@ -574,7 +579,7 @@ def _build_chains(walls: Sequence[WallGeom], nodes: Mapping[str, Mapping[str, fl
                 if nxt is None:
                     break
                 nw = wall_map.get(nxt[0])
-                if nw is None or (nw.thickness, nw.curve_mode) != key:
+                if nw is None or key(nw) != group:
                     break
                 visited.add(nxt[0])
                 if side == "end":
@@ -607,7 +612,8 @@ class FloorPlan:
 
         self._nodes_px: dict[str, tuple[float, float]] = {}
         self._node_records: dict[str, dict[str, Any]] = {}
-        self._chains: list[_Chain] = []
+        self._chains: list[_Chain] = []          # render-path chains (bodies)
+        self._span_chains: list[_Chain] = []      # curve-only chains (sampled spans)
         self._spans: dict[str, list[Point2]] = {}
         self._solids_cache: dict[bool, dict[str, Polygon]] = {}
         # adjacency is O(faces^2 * walls); a parsed plan is immutable, so cache it
@@ -689,7 +695,23 @@ class FloorPlan:
             self._chains.extend(_build_chains(subset, self._nodes_px,
                                               start_index=len(self._chains)))
         for chain in self._chains:
-            self._assign_chain_geometry(chain, walls)
+            for wid in chain.wall_ids:
+                walls[wid].chain_id = chain.index
+
+        # Sampled spans (WallGeometryService.computeWallSpans): straight walls
+        # are their chord; curve walls get their slice of a chain built over
+        # CURVE walls only, keyed type|thickness|railingSide|curveMode — so a
+        # straight wall of the same type landing on a control node does not
+        # break the sampled curve, although the render-path chain above does.
+        for wall in walls.values():
+            a, b = self._nodes_px.get(wall.start_node), self._nodes_px.get(wall.end_node)
+            self._spans[wall.id] = [self.frame.pt(*a), self.frame.pt(*b)] if a and b else []
+        curve_walls = [w for w in walls.values() if w.curve_mode == "curve"]
+        self._span_chains = _build_chains(
+            curve_walls, self._nodes_px, start_index=len(self._chains),
+            key=lambda w: (w.type, w.thickness, w.railing_side, w.curve_mode))
+        for chain in self._span_chains:
+            self._assign_span_geometry(chain, walls)
 
         for wall in walls.values():
             pts = self._spans.get(wall.id, [])
@@ -716,18 +738,12 @@ class FloorPlan:
             pts.append(pts[0])
         return pts, ids, closed
 
-    def _assign_chain_geometry(self, chain: _Chain, walls: dict[str, WallGeom]) -> None:
-        """Per-wall sampled span (WallGeometryService.chainSampledSpans)."""
+    def _assign_span_geometry(self, chain: _Chain, walls: dict[str, WallGeom]) -> None:
+        """Per-wall sampled span (WallGeometryService.chainSampledSpans) for
+        one curve chain; spans were seeded with chords beforehand."""
         closed = len(chain.node_ids) >= 3 and chain.node_ids[0] == chain.node_ids[-1]
         ids = chain.node_ids[:-1] if closed else chain.node_ids
         raw_px = [self._nodes_px[i] for i in ids if i in self._nodes_px]
-        for wid in chain.wall_ids:
-            walls[wid].chain_id = chain.index
-
-        for wid in chain.wall_ids:                       # chord fallback
-            w = walls[wid]
-            a, b = self._nodes_px.get(w.start_node), self._nodes_px.get(w.end_node)
-            self._spans[wid] = [self.frame.pt(*a), self.frame.pt(*b)] if a and b else []
 
         if chain.curve_mode != "curve" or len(raw_px) < 3:
             return
@@ -1304,6 +1320,18 @@ class FloorPlan:
         return sorted(nid for nid, degree in self.degrees().items() if degree == 0)
 
     # ── 3D slabs (z-split; extrusion itself is a recipe) ───────────────────
+    def wall_span(self, wall_id: str) -> list[Point2]:
+        """Sampled centerline of one wall in THIS plan's frame, start -> end:
+        [start, end] for straight walls, the chain's Catmull-Rom slice for
+        curve walls (WallGeometryService.buildWallSpans)."""
+        return list(self._spans.get(wall_id, []))
+
+    def curve_chains(self) -> list[tuple[str, ...]]:
+        """Curve chains as the editor groups them for sampling / openings
+        (curve walls only, same type + thickness + railingSide + curveMode,
+        joined through nodes where exactly two such walls meet)."""
+        return [tuple(c.wall_ids) for c in self._span_chains]
+
     def wall_slabs(self, wall_type: str, params: HeightParams | None = None) -> list[Slab]:
         """Z-split solids of one wall type (ifcModel): each slab only subtracts
         the openings that run through its full height range."""

@@ -9,6 +9,15 @@ JSON 由在线平台产生：**<https://konva.archialgo.com/>**（画平面图 +
 
 技能正文见 [SKILL.md](SKILL.md)；字段说明书见 [references/protocol.md](references/protocol.md)。
 
+**写入方向**（程序生成的布局 → 编辑器可导入的 JSON）见 protocol §6 与
+`scripts/floorplan_write.py`：`rooms_to_plan` 接铺排好的房间环，`build_document` 接裸墙中线，
+`check_importable(doc).clean` 是交付标准。
+
+**曲线墙**（protocol §6.9）：编辑器不存曲线几何——一面曲线墙只是带 `curveMode: "curve"`
+的普通墙，加载时由链上的控制点做向心 Catmull-Rom 插值。所以写 `arc(...)` / `curve(...)`
+给出的是**控制点**；步长默认 6°（半径误差 0.08%·r）。已用真实编辑器对账过：
+`buildWallSpans` 与本仓读入器的 `wall_span` 逐点一致（四个综合文档、244 面墙、≤ 4.6e-13 mm）。
+
 ## 术语速览：读懂导出 JSON
 
 顶层是九张**实体表**（dict，键是 id；空表是 `{}`，不是数组，不是 null）。实体之间只存
